@@ -3,7 +3,7 @@ name: agy-hippocampus
 description: Manage a local-first, Obsidian-compatible cross-project memory vault (default ~/AgyMemory or $AGY_MEMORY_VAULT). Activate when searching past project details, recording preference candidates or decisions, consolidating sharded 98-Inbox, refreshing 00-Radar.md, running half-life decay/archival, or creating portable vault backups.
 ---
 
-# AGY Hippocampus (`agy-hippocampus` · v2.1)
+# AGY Hippocampus (`agy-hippocampus` · v2.2)
 
 ## Vault Structure (`~/AgyMemory` or `$AGY_MEMORY_VAULT`)
 - `00-Core.md`: Locked core card (hard cap <= 800 chars). Auto-loaded on `SessionStart` and `/compact`. Nightly/weekly consolidations must NEVER overwrite it; changes require explicit user approval via the observation pool.
@@ -21,12 +21,13 @@ description: Manage a local-first, Obsidian-compatible cross-project memory vaul
 # Initialize dual-card vault templates (non-destructive)
 python scripts/memory_tool.py init
 
-# Hybrid keyword + optional semantic search / fuzzy recall / heat table
+# Hybrid keyword + on-demand semantic recall (section-chunked, explicit wikilinks only) / heat table
 python scripts/memory_tool.py search "<keyword or phrase>"
 python scripts/memory_tool.py recall "<natural-language clue>"
 python scripts/memory_tool.py rank
 
-# Optional bring-your-own-ONNX semantic index (auto-updated by build-radar when configured)
+# Optional bring-your-own-ONNX semantic index (auto-updated by build-radar; emits INDEX_WARN on errors)
+# Note: PreInvocation disables per-turn semantic fallback and pure-vector edges to avoid noisy hits.
 python scripts/memory_tool.py index-status
 python scripts/memory_tool.py index-build [--force]
 

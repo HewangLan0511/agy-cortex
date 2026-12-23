@@ -2,11 +2,11 @@
 
 English · **[简体中文](./README.zh-CN.md)**
 
-A **zero-dependency, local-first, Obsidian-compatible long-term memory plugin (v2.1)** for **Google Antigravity**, modeled after human memory consolidation: *Forward Session Capture -> Progressive 48h Working Memory -> Anti-Bloat Dual Cards (Locked Core + Top-5 Radar) -> Deterministic Core-Card Growth -> Hybrid Clue & Optional Semantic Flashback + 1-Hop Associations -> Nightly Sleep Consolidation*.
+A **zero-dependency, local-first, Obsidian-compatible long-term memory plugin (v2.2)** for **Google Antigravity**, modeled after human memory consolidation: *Forward Session Capture -> Progressive 48h Working Memory -> Anti-Bloat Dual Cards (Locked Core + Top-5 Radar) -> Deterministic Core-Card Growth -> High-Precision Keyword/Alias Flashback + Explicit `[[wikilink]]` 1-Hop + On-Demand Section-Chunked Semantic Recall -> Nightly Sleep Consolidation*.
 
 ---
 
-## Why `agy-hippocampus` v2.1?
+## Why `agy-hippocampus` v2.2?
 
 - **Zero External Dependencies by Default & Zero Persistent MCP Overhead**: Core features use pure Python 3.10+ standard library (`sqlite3`, `json`, `zipfile`, `pathlib`). No vector DB, no background daemon, no external LLM API keys, and zero permanent MCP tool token bloat.
 - **Anti-Bloat Dual-Card Surface Memory (`00-Core.md` + `00-Radar.md`)**:
@@ -21,10 +21,10 @@ A **zero-dependency, local-first, Obsidian-compatible long-term memory plugin (v
   - **Progressive Temporal Resolution**: `SessionStart` loads the last 48h of other windows' activity (seamless across nightly `98-Inbox/processed/` rotation) — `< 2h` detailed (user-centric), `2–24h` compact one-liner, `24–48h` brief fallback within a 700-char budget.
   - **Parallel-Window Live Delta Sync**: `PreInvocation` uses a lightweight stat-only mtime check to incrementally sync new turns from other open windows with **0 injection / 0 disk writes** when nothing changed or during steady-state tool loops (`invocationNum > 0`).
   - **`/compact` Self-Healing + Self-Turn Recovery**: Automatically detects context compaction checkpoints, re-anchors `00-Core.md` + `00-Radar.md`, and recovers the current session's last 2 user turns.
-- **Single-Shot Hybrid Flashback & 1-Hop Associations (Optional BYOM ONNX)**:
-  - **Stage 1 (0ms, always on)**: High-precision keyword & colloquial `aliases` matching from YAML frontmatter.
-  - **Stage 2 (optional, on-demand)**: When no keyword hits and you have configured a local ONNX embedding model, falls back to offline semantic retrieval with strict cosine + top-1/top-2 margin anti-noise gating.
-  - **Stage 3 (<2ms, pure SQLite)**: Follows precomputed Obsidian `[[wikilinks]]` and strong semantic/tag edges to surface at most **1 gentle 1-hop related memory** without loading ONNX.
+- **High-Precision Single-Shot Flashback & Explicit `[[wikilink]]` Graph (On-Demand BYOM ONNX)**:
+  - **Stage 1 (0ms, always on)**: High-precision keyword & colloquial `aliases` matching from YAML frontmatter, with generic single-word guards on decision titles (full phrase, adjacent English bigram, distinctive identifier, or >= 2 meaningful terms).
+  - **Stage 2 (<2ms, pure SQLite)**: Follows ONLY explicit Obsidian `[[wikilinks]]` to surface at most **1 related memory** without loading ONNX. Per-turn automatic semantic fallback and pure-vector edges are disabled (v2.2) to eliminate noisy low-confidence recalls.
+  - **On-Demand Section-Chunked Semantic Recall**: `memory_tool.py recall` / `search` indexes `01-Profile/` (excluding `core-candidates.md`), `02-Projects/`, `99-Archive/`, and `03-Decisions/README.md` by `##` / `###` section chunks (excluding `04-Daily/`), with per-file result deduplication (`max_per_file=2`) and explicit `INDEX_WARN` alerts if `build-radar` index refresh hits an unexpected error.
   - **Temporary `until` Expiry**: Add `until: YYYY-MM-DD` to note frontmatter or `[until:YYYY-MM-DD]` to decision bullets so time-boxed items automatically retire from radar and flashbacks after that date (files are never deleted).
 - **Subagent & Swarm Isolation + Strict Fail-Open**: Read-only SQLite protobuf probe skips background subagents / Swarm workers across all three hooks; atomic `os.replace` writes and top-level fail-open guards ensure normal chats are never blocked.
 - **No Unconfirmed Cold Archival**: `decay` defaults to dry-run and explicitly guards against moving active projects to `99-Archive/` without user approval.

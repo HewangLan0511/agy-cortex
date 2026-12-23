@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Optional offline semantic index & 1-hop association engine for agy-hippocampus (v2.1).
+"""Optional offline semantic index & explicit [[wikilink]] graph engine for agy-hippocampus (v2.2).
 
 Design principles:
 - Markdown vault ($AGY_MEMORY_VAULT or ~/AgyMemory) remains the sole source of truth.
@@ -8,6 +8,10 @@ Design principles:
 - Bring-Your-Own-Model (BYOM): drop any standard ONNX sentence-embedding model
   (model.onnx + tokenizer.json) into $AGY_EMBED_MODEL_DIR or <plugin>/models/.
   No model binaries are bundled; no daemon or network access at runtime.
+- Section-level chunking (by `##` / `###` headings) indexes full formal notes under
+  01-Profile/, 02-Projects/, 99-Archive/, and bullet entries in 03-Decisions/README.md
+  (04-Daily/ and core-candidates.md are excluded).
+- Associations are strictly explicit [[wikilink]] edges only (zero pure-vector edges).
 - Strict Fail-Open: missing model, optional packages, or index silently degrades to
   empty results so core zero-dependency keyword/alias features keep working seamlessly.
 - 1-hop association lookup (get_related_entries) is pure read-only SQLite (<2ms)
@@ -29,7 +33,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = "2.1.0"
+SCHEMA_VERSION = "2.2.0"
 
 FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL)
 WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]")
@@ -46,7 +50,8 @@ GENERIC_TAGS = {
 
 MAX_NEIGHBORS_PER_DOC = 5
 MAX_SNIPPET_CHARS = 420
-EMBED_EXCERPT_CHARS = 680
+EMBED_EXCERPT_CHARS = 900
+SECTION_MAX_CHARS = 900
 
 INDEX_SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -322,27 +327,93 @@ def _extract_wikilinks(text: str) -> list[str]:
     return found
 
 
+def _split_long_section(heading: str, text: str, max_chars: int = SECTION_MAX_CHARS) -> list[tuple[str, str]]:
+    """Split an oversized ## section by ### subheadings or paragraph boundaries."""
+    cleaned = text.strip()
+    if len(cleaned) <= max_chars:
+        return [(heading, cleaned)] if cleaned else []
+
+    sub_parts = re.split(r"(?m)^###\s+(.+?)\s*$", cleaned)
+    if len(sub_parts) >= 3:
+        chunks: list[tuple[str, str]] = []
+        lead = sub_parts[0].strip()
+        if lead:
+            chunks.append((heading, lead))
+        for i in range(1, len(sub_parts), 2):
+            sub_h = sub_parts[i].strip()
+            sub_body = sub_parts[i + 1].strip() if (i + 1) < len(sub_parts) else ""
+            if not sub_body:
+                continue
+            label = f"{heading} / {sub_h}" if heading else sub_h
+            if len(sub_body) <= max_chars:
+                chunks.append((label, sub_body))
+            else:
+                chunks.extend(_split_by_paragraphs(label, sub_body, max_chars))
+        return chunks
+
+    return _split_by_paragraphs(heading, cleaned, max_chars)
+
+
+def _split_by_paragraphs(heading: str, text: str, max_chars: int = SECTION_MAX_CHARS) -> list[tuple[str, str]]:
+    paras = [p.strip() for p in re.split(r"\n{2,}", text) if p.strip()]
+    chunks: list[tuple[str, str]] = []
+    buf: list[str] = []
+    buf_len = 0
+    for p in paras:
+        if buf and buf_len + len(p) + 2 > max_chars:
+            chunks.append((heading, "\n\n".join(buf)))
+            buf = [p]
+            buf_len = len(p)
+        else:
+            buf.append(p)
+            buf_len += len(p) + 2
+    if buf:
+        chunks.append((heading, "\n\n".join(buf)))
+    if len(chunks) > 1:
+        return [(f"{h} ({idx + 1})" if h else f"Part {idx + 1}", b) for idx, (h, b) in enumerate(chunks)]
+    return chunks
+
+
+def _split_markdown_sections(body: str, max_chars: int = SECTION_MAX_CHARS) -> list[tuple[str, str]]:
+    """Split markdown body into (section_heading, section_body) pairs by `## ` headings."""
+    raw = (body or "").strip()
+    if not raw:
+        return []
+    parts = re.split(r"(?m)^##\s+(.+?)\s*$", raw)
+    if len(parts) < 3:
+        return _split_by_paragraphs("", raw, max_chars) if len(raw) > max_chars else [("", raw)]
+
+    sections: list[tuple[str, str]] = []
+    intro = re.sub(r"(?m)^#\s+.+$", "", parts[0]).strip()
+    if len(intro) >= 40:
+        sections.extend(_split_by_paragraphs("Overview", intro, max_chars))
+    for i in range(1, len(parts), 2):
+        h = parts[i].strip()
+        sec_body = parts[i + 1].strip() if (i + 1) < len(parts) else ""
+        if not sec_body:
+            continue
+        sections.extend(_split_long_section(h, sec_body, max_chars))
+    return sections or [("", raw)]
+
+
 def collect_vault_entries(vault_dir: Path | None = None) -> list[dict[str, Any]]:
-    """Scan Markdown notes and decision bullets into normalized indexable records."""
+    """Scan formal Markdown notes (section-chunked) and decision bullets into index records."""
     root = vault_dir or default_vault_dir()
     entries: list[dict[str, Any]] = []
     if not root.is_dir():
         return entries
 
     note_specs: list[tuple[Path, str, int]] = []
-    for folder_name, kind, in_archive in (
-        ("02-Projects", "project", 0),
-        ("99-Archive", "archive", 1),
+    for folder_name, kind, in_archive, skip_names in (
+        ("02-Projects", "project", 0, {"readme.md"}),
+        ("99-Archive", "archive", 1, {"readme.md"}),
+        ("01-Profile", "profile", 0, {"readme.md", "core-candidates.md"}),
     ):
         folder = root / folder_name
         if folder.is_dir():
             for p in sorted(folder.glob("*.md")):
-                if p.name.lower() != "readme.md":
+                if p.name.lower() not in skip_names:
                     note_specs.append((p, kind, in_archive))
-
-    pref_file = root / "01-Profile" / "preferences.md"
-    if pref_file.is_file():
-        note_specs.append((pref_file, "preference", 0))
 
     for path, kind, in_archive in note_specs:
         try:
@@ -351,9 +422,9 @@ def collect_vault_entries(vault_dir: Path | None = None) -> list[dict[str, Any]]
             continue
         rel = str(path.relative_to(root)).replace("\\", "/")
         meta, body = parse_frontmatter(raw)
-        title = meta.get("title") or path.stem
-        aliases = clean_list_field(meta.get("aliases", "")) + clean_list_field(meta.get("keywords", ""))
-        tags = clean_list_field(meta.get("tags", ""))
+        base_title = meta.get("title") or path.stem
+        aliases = list(dict.fromkeys(clean_list_field(meta.get("aliases", "")) + clean_list_field(meta.get("keywords", ""))))
+        tags = list(dict.fromkeys(clean_list_field(meta.get("tags", ""))))
         summary = meta.get("summary", "").strip()
         capability = meta.get("capability", "").strip()
         until_day = parse_until_date(meta.get("until"))
@@ -363,39 +434,58 @@ def collect_vault_entries(vault_dir: Path | None = None) -> list[dict[str, Any]]
         except ValueError:
             weight = 3.0
 
-        snippet = _summarize_body_snippet(body)
-        body_clean = _clean_markdown_text(body, EMBED_EXCERPT_CHARS)
-        parts = [title]
-        if aliases:
-            parts.append("Aliases: " + ", ".join(dict.fromkeys(aliases)))
-        if summary:
-            parts.append("Summary: " + summary)
-        if capability:
-            parts.append("Capability: " + capability)
-        if body_clean:
-            parts.append(body_clean)
-        embed_text = ". ".join(parts)
-        content_hash = hashlib.sha256(embed_text.encode("utf-8")).hexdigest()[:16]
+        sections = _split_markdown_sections(body, max_chars=SECTION_MAX_CHARS)
+        if not sections:
+            continue
+        multi = len(sections) > 1 or bool(sections[0][0])
 
-        entries.append(
-            {
-                "entry_id": rel,
-                "rel_path": rel,
-                "kind": kind,
-                "title": title,
-                "summary": summary or _clean_markdown_text(snippet, 120),
-                "snippet": snippet,
-                "aliases": list(dict.fromkeys(aliases)),
-                "tags": list(dict.fromkeys(tags)),
-                "links": _extract_wikilinks(body),
-                "until_day": until_day,
-                "in_archive": in_archive,
-                "weight": weight,
-                "last_touched": last_touched,
-                "embed_text": embed_text,
-                "content_hash": content_hash,
-            }
-        )
+        for idx, (sec_heading, sec_body) in enumerate(sections):
+            if not multi and idx == 0:
+                entry_id = rel
+                entry_title = base_title
+            else:
+                sec_hash = hashlib.sha1(f"{idx}:{sec_heading}".encode("utf-8")).hexdigest()[:8]
+                entry_id = f"{rel}#sec-{sec_hash}"
+                entry_title = f"{base_title} · {sec_heading}" if sec_heading else base_title
+
+            snippet = _summarize_body_snippet(sec_body)
+            body_clean = _clean_markdown_text(sec_body, EMBED_EXCERPT_CHARS)
+            parts = [entry_title]
+            if aliases:
+                parts.append("Aliases: " + ", ".join(aliases))
+            if idx == 0 and summary:
+                parts.append("Summary: " + summary)
+            if idx == 0 and capability:
+                parts.append("Capability: " + capability)
+            if body_clean:
+                parts.append(body_clean)
+            embed_text = ". ".join(parts)
+            content_hash = hashlib.sha256(embed_text.encode("utf-8")).hexdigest()[:16]
+
+            entry_summary = (
+                summary
+                if (idx == 0 and summary)
+                else _clean_markdown_text(snippet, 120)
+            )
+            entries.append(
+                {
+                    "entry_id": entry_id,
+                    "rel_path": rel,
+                    "kind": kind,
+                    "title": entry_title,
+                    "summary": entry_summary,
+                    "snippet": snippet,
+                    "aliases": aliases,
+                    "tags": tags,
+                    "links": _extract_wikilinks(sec_body),
+                    "until_day": until_day,
+                    "in_archive": in_archive,
+                    "weight": weight,
+                    "last_touched": last_touched,
+                    "embed_text": embed_text,
+                    "content_hash": content_hash,
+                }
+            )
 
     decisions_path = root / "03-Decisions" / "README.md"
     if decisions_path.is_file():
@@ -462,8 +552,9 @@ def _resolve_wikilink_target(link: str, id_by_rel_no_ext: dict[str, str], id_by_
 
 
 def _rebuild_associations(db: sqlite3.Connection) -> int:
+    """Build strictly explicit [[wikilink]] association edges (zero pure-vector edges)."""
     rows = db.execute(
-        "SELECT entry_id, rel_path, kind, aliases_json, tags_json, links_json, embedding FROM docs"
+        "SELECT entry_id, rel_path, kind, links_json, embedding FROM docs ORDER BY entry_id"
     ).fetchall()
     if not rows:
         db.execute("DELETE FROM associations")
@@ -471,77 +562,51 @@ def _rebuild_associations(db: sqlite3.Connection) -> int:
 
     id_by_rel_no_ext: dict[str, str] = {}
     id_by_stem: dict[str, str] = {}
-    for r in rows:
-        if "#" in r["entry_id"]:
-            continue
-        rel_no_ext = r["rel_path"][:-3] if r["rel_path"].lower().endswith(".md") else r["rel_path"]
-        id_by_rel_no_ext[rel_no_ext.lower()] = r["entry_id"]
-        id_by_stem[Path(r["rel_path"]).stem.lower()] = r["entry_id"]
-
-    meta_map: dict[str, dict[str, Any]] = {}
+    emb_by_id: dict[str, bytes] = {}
+    rel_by_id: dict[str, str] = {}
     for r in rows:
         eid = r["entry_id"]
-        raw_tags = json.loads(r["tags_json"] or "[]")
-        raw_aliases = json.loads(r["aliases_json"] or "[]")
+        rel = r["rel_path"]
+        emb_by_id[eid] = r["embedding"]
+        rel_by_id[eid] = rel
+        if r["kind"] == "decision":
+            continue
+        rel_no_ext = rel[:-3] if rel.lower().endswith(".md") else rel
+        key_rel = rel_no_ext.lower()
+        key_stem = Path(rel).stem.lower()
+        if key_rel not in id_by_rel_no_ext or "#" not in eid:
+            id_by_rel_no_ext[key_rel] = eid
+        if key_stem not in id_by_stem or "#" not in eid:
+            id_by_stem[key_stem] = eid
+
+    pair_strength: dict[tuple[str, str], float] = {}
+    for r in rows:
+        src_id = r["entry_id"]
+        src_rel = r["rel_path"]
         raw_links = json.loads(r["links_json"] or "[]")
-        cues = {
-            str(x).strip().lower()
-            for x in (raw_tags + raw_aliases)
-            if str(x).strip() and str(x).strip().lower() not in GENERIC_TAGS and len(str(x).strip()) >= 2
-        }
-        resolved_links: set[str] = set()
         for lk in raw_links:
-            target_id = _resolve_wikilink_target(str(lk), id_by_rel_no_ext, id_by_stem)
-            if target_id and target_id != eid:
-                resolved_links.add(target_id)
-        meta_map[eid] = {
-            "rel_path": r["rel_path"],
-            "kind": r["kind"],
-            "cues": cues,
-            "links": resolved_links,
-            "embedding": r["embedding"],
-        }
-
-    neighbors: dict[str, list[tuple[float, str, str]]] = {r["entry_id"]: [] for r in rows}
-    ids = [r["entry_id"] for r in rows]
-    n = len(ids)
-
-    for i in range(n):
-        id_a = ids[i]
-        ma = meta_map[id_a]
-        for j in range(i + 1, n):
-            id_b = ids[j]
-            mb = meta_map[id_b]
-            same_file = ma["rel_path"] == mb["rel_path"]
-            has_wikilink = (id_b in ma["links"]) or (id_a in mb["links"])
-            if same_file and not has_wikilink:
+            dst_id = _resolve_wikilink_target(str(lk), id_by_rel_no_ext, id_by_stem)
+            if not dst_id or dst_id == src_id:
                 continue
+            if rel_by_id.get(dst_id) == src_rel:
+                continue
+            cos = _cosine_blob(emb_by_id[src_id], emb_by_id[dst_id])
+            strength = round(max(0.85, cos), 4)
+            for a, b in ((src_id, dst_id), (dst_id, src_id)):
+                prev = pair_strength.get((a, b), 0.0)
+                if strength > prev:
+                    pair_strength[(a, b)] = strength
 
-            cos = _cosine_blob(ma["embedding"], mb["embedding"])
-            overlap = ma["cues"] & mb["cues"]
-
-            strength = 0.0
-            reason = ""
-            if has_wikilink:
-                strength = round(max(0.85, cos), 4)
-                reason = "wikilink"
-            elif cos >= 0.70:
-                strength = round(cos, 4)
-                reason = "semantic"
-            elif cos >= 0.56 and overlap:
-                strength = round(min(0.84, cos + 0.05), 4)
-                reason = "hybrid"
-
-            if strength > 0.0:
-                neighbors[id_a].append((strength, id_b, reason))
-                neighbors[id_b].append((strength, id_a, reason))
+    neighbors: dict[str, list[tuple[float, str]]] = {}
+    for (src_id, dst_id), strength in pair_strength.items():
+        neighbors.setdefault(src_id, []).append((strength, dst_id))
 
     db.execute("DELETE FROM associations")
     edges: list[tuple[str, str, float, str]] = []
     for src_id, lst in neighbors.items():
         lst.sort(key=lambda item: (-item[0], item[1]))
-        for strength, dst_id, reason in lst[:MAX_NEIGHBORS_PER_DOC]:
-            edges.append((src_id, dst_id, strength, reason))
+        for strength, dst_id in lst[:MAX_NEIGHBORS_PER_DOC]:
+            edges.append((src_id, dst_id, strength, "wikilink"))
 
     db.executemany(
         "INSERT OR REPLACE INTO associations (src_id, dst_id, strength, reason) VALUES (?, ?, ?, ?)",
@@ -749,6 +814,8 @@ def semantic_search(
     min_cosine: float = 0.42,
     include_archive: bool = True,
     exclude_ids: set[str] | None = None,
+    dedupe_by_file: bool = False,
+    max_per_file: int = 2,
     vault_dir: Path | None = None,
     db_path: Path | None = None,
     today: datetime.date | None = None,
@@ -805,12 +872,18 @@ def semantic_search(
 
     all_scored.sort(key=lambda item: (-item[0], item[2]["entry_id"]))
     excl = exclude_ids or set()
+    file_counts: dict[str, int] = {}
     results: list[dict[str, Any]] = []
     for idx, (rank_score, cos, r) in enumerate(all_scored):
         if cos < min_cosine:
             continue
         if r["entry_id"] in excl:
             continue
+        if dedupe_by_file and r["kind"] != "decision":
+            rp = r["rel_path"]
+            if file_counts.get(rp, 0) >= max_per_file:
+                continue
+            file_counts[rp] = file_counts.get(rp, 0) + 1
         next_rank = all_scored[idx + 1][0] if (idx + 1) < len(all_scored) else 0.0
         margin = round(rank_score - next_rank, 3)
         results.append(
@@ -839,6 +912,7 @@ def get_related_entries(
     exclude_ids: set[str] | None = None,
     max_items: int = 1,
     min_strength: float = 0.64,
+    reasons: tuple[str, ...] | None = None,
     include_archive: bool = True,
     vault_dir: Path | None = None,
     db_path: Path | None = None,
@@ -854,8 +928,16 @@ def get_related_entries(
         return []
 
     excl = set(exclude_ids or set()) | set(anchor_ids)
+    excl_rels = {a for a in excl if "#" not in a and a.lower().endswith(".md")}
     ref_day = today or datetime.date.today()
     found: list[dict[str, Any]] = []
+
+    reason_clause = ""
+    reason_params: tuple[str, ...] = ()
+    if reasons:
+        placeholders = ",".join("?" for _ in reasons)
+        reason_clause = f" AND a.reason IN ({placeholders})"
+        reason_params = tuple(reasons)
 
     try:
         with closing(conn) as db:
@@ -865,35 +947,51 @@ def get_related_entries(
                 anchor_row = db.execute(
                     "SELECT title, rel_path FROM docs WHERE entry_id = ?", (anchor,)
                 ).fetchone()
-                anchor_title = anchor_row["title"] if anchor_row else anchor
-                anchor_rel = anchor_row["rel_path"] if anchor_row else ""
+                if anchor_row:
+                    src_ids = [anchor]
+                    anchor_title = anchor_row["title"]
+                    anchor_rel = anchor_row["rel_path"]
+                elif "#" not in anchor:
+                    sec_rows = db.execute(
+                        "SELECT entry_id, title, rel_path FROM docs WHERE rel_path = ? ORDER BY entry_id",
+                        (anchor,),
+                    ).fetchall()
+                    if not sec_rows:
+                        continue
+                    src_ids = [sr["entry_id"] for sr in sec_rows]
+                    anchor_title = sec_rows[0]["title"].split(" · ")[0]
+                    anchor_rel = anchor
+                else:
+                    continue
 
+                src_ph = ",".join("?" for _ in src_ids)
                 rows = db.execute(
-                    """
+                    f"""
                     SELECT a.dst_id, a.strength, a.reason,
                            d.rel_path, d.kind, d.title, d.summary, d.snippet, d.until_day, d.in_archive
                     FROM associations a
                     JOIN docs d ON d.entry_id = a.dst_id
-                    WHERE a.src_id = ? AND a.strength >= ?
+                    WHERE a.src_id IN ({src_ph}) AND a.strength >= ?{reason_clause}
                     ORDER BY a.strength DESC
-                    LIMIT 5
+                    LIMIT 8
                     """,
-                    (anchor, min_strength),
+                    (*src_ids, min_strength, *reason_params),
                 ).fetchall()
 
                 for r in rows:
                     if len(found) >= max_items:
                         break
                     dst_id = r["dst_id"]
-                    if dst_id in excl:
+                    if dst_id in excl or r["rel_path"] in excl_rels:
                         continue
                     if not include_archive and r["in_archive"]:
                         continue
                     if is_expired(r["until_day"], ref_day):
                         continue
-                    if anchor_rel and r["rel_path"] == anchor_rel and r["reason"] != "wikilink":
+                    if anchor_rel and r["rel_path"] == anchor_rel:
                         continue
                     excl.add(dst_id)
+                    excl_rels.add(r["rel_path"])
                     found.append(
                         {
                             "entry_id": dst_id,

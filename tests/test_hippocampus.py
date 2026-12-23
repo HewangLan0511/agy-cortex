@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automated end-to-end test suite for agy-hippocampus v2.1 (stdlib unittest only)."""
+"""Automated end-to-end test suite for agy-hippocampus v2.2 (stdlib unittest only)."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ class TestAgyHippocampusV2(unittest.TestCase):
         plugin = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))
         hooks = json.loads((REPO_ROOT / "hooks.json").read_text(encoding="utf-8"))
         self.assertEqual(plugin["name"], "agy-hippocampus")
-        self.assertEqual(plugin["version"], "2.1.0")
+        self.assertEqual(plugin["version"], "2.2.0")
         self.assertIn("SessionStart", hooks["agy-hippocampus"])
         self.assertIn("PreInvocation", hooks["agy-hippocampus"])
         self.assertIn("Stop", hooks["agy-hippocampus"])
@@ -496,6 +496,108 @@ class TestAgyHippocampusV2(unittest.TestCase):
         self.assertIn("Active Sprint", msg)
         self.assertIn("Linked Postmortem", msg)
         self.assertIn("1-hop wikilink", msg)
+
+    def test_v22_precision_guards_and_section_chunking(self) -> None:
+        # 1. Generic single word ("Google" / "upload") must NOT trigger unrelated decision bullets;
+        #    adjacent product bigram ("Google Flow") MUST trigger precisely.
+        (self.vault / "03-Decisions" / "README.md").write_text(
+            "---\ntitle: Decisions\n---\n\n"
+            "- **2026-12-01 | Google Flow Upload Boundary**: Use authenticated Edge for uploads.\n"
+            "- **2026-12-02 | Windows MSIX App Path Rule**: Keep app on system volume.\n",
+            encoding="utf-8",
+        )
+        r_neg = json.loads(
+            run_script(
+                "pre_invocation.py",
+                stdin_obj={"conversationId": "p1", "invocationNum": 0, "isSubagent": False, "lastUserInput": "Google Drive upload login failed"},
+                env=self.env,
+            ).stdout
+        )
+        self.assertEqual(r_neg, {})
+
+        r_pos = json.loads(
+            run_script(
+                "pre_invocation.py",
+                stdin_obj={"conversationId": "p2", "invocationNum": 0, "isSubagent": False, "lastUserInput": "Google Flow upload keeps blocking me"},
+                env=self.env,
+            ).stdout
+        )
+        self.assertIn("Google Flow", r_pos["injectSteps"][0]["systemMessage"]["systemMessage"])
+
+        # 2. Pure-vector semantic edge must be ignored by PreInvocation 1-hop lookup
+        (self.vault / "02-Projects" / "alpha-app.md").write_text(
+            "---\ntitle: Alpha App\naliases: [alpha-cli]\n---\n\n# Alpha App\nCLI tool.\n",
+            encoding="utf-8",
+        )
+        idx_db = self.vault / "98-Inbox" / "runtime" / "semantic_index.sqlite"
+        idx_db.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(idx_db)) as db:
+            with db:
+                db.executescript(
+                    """
+                    CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+                    CREATE TABLE IF NOT EXISTS docs (
+                        entry_id TEXT PRIMARY KEY, rel_path TEXT NOT NULL, kind TEXT NOT NULL,
+                        title TEXT NOT NULL, summary TEXT NOT NULL, snippet TEXT NOT NULL,
+                        aliases_json TEXT NOT NULL, tags_json TEXT NOT NULL, links_json TEXT NOT NULL,
+                        until_day TEXT NOT NULL DEFAULT '', in_archive INTEGER NOT NULL DEFAULT 0,
+                        weight REAL NOT NULL DEFAULT 3.0, last_touched TEXT NOT NULL DEFAULT '',
+                        content_hash TEXT NOT NULL, embedding BLOB NOT NULL, updated_at REAL NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS associations (
+                        src_id TEXT NOT NULL, dst_id TEXT NOT NULL,
+                        strength REAL NOT NULL, reason TEXT NOT NULL,
+                        PRIMARY KEY (src_id, dst_id)
+                    );
+                    """
+                )
+                db.execute(
+                    "INSERT INTO docs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    ("02-Projects/alpha-app.md#sec-0001", "02-Projects/alpha-app.md", "project", "Alpha App · Overview",
+                     "CLI tool", "CLI tool.", "[]", "[]", "[]", "", 0, 3.0, "", "h1", b"", 0.0),
+                )
+                db.execute(
+                    "INSERT INTO docs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    ("02-Projects/unrelated.md", "02-Projects/unrelated.md", "project", "Unrelated Note",
+                     "Noise", "Noise.", "[]", "[]", "[]", "", 0, 3.0, "", "h2", b"", 0.0),
+                )
+                db.execute(
+                    "INSERT INTO associations VALUES (?,?,?,?)",
+                    ("02-Projects/alpha-app.md#sec-0001", "02-Projects/unrelated.md", 0.92, "semantic"),
+                )
+
+        r_sem = json.loads(
+            run_script(
+                "pre_invocation.py",
+                stdin_obj={"conversationId": "p3", "invocationNum": 0, "isSubagent": False, "lastUserInput": "Check alpha-cli"},
+                env=self.env,
+            ).stdout
+        )
+        msg_sem = r_sem["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("Alpha App", msg_sem)
+        self.assertNotIn("Unrelated Note", msg_sem)
+
+        # 3. Section-level chunking covers 01-Profile formal notes while excluding core-candidates & 04-Daily
+        (self.vault / "01-Profile" / "learning.md").write_text(
+            "---\ntitle: Learning Profile\n---\n\n## Section A\n" + ("Alpha content. " * 20)
+            + "\n\n## Section B\n" + ("Deep acceptance criteria. " * 20) + "\n",
+            encoding="utf-8",
+        )
+        (self.vault / "01-Profile" / "core-candidates.md").write_text("# Candidates\n- skip me\n", encoding="utf-8")
+        (self.vault / "04-Daily").mkdir(parents=True, exist_ok=True)
+        (self.vault / "04-Daily" / "2026-12-24.md").write_text("# Daily\n- skip daily\n", encoding="utf-8")
+
+        sys.path.insert(0, str(SCRIPTS_DIR))
+        try:
+            import semantic_index as si
+            entries = si.collect_vault_entries(self.vault)
+        finally:
+            sys.path.remove(str(SCRIPTS_DIR))
+        titles = [e["title"] for e in entries]
+        rels = {e["rel_path"] for e in entries}
+        self.assertTrue(any("Section B" in t for t in titles))
+        self.assertNotIn("01-Profile/core-candidates.md", rels)
+        self.assertFalse(any(r.startswith("04-Daily/") for r in rels))
 
 
 if __name__ == "__main__":

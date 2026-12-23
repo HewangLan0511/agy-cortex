@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""PreInvocation hook (v2.1):
+"""PreInvocation hook (v2.2):
 1. Steady-state fast path: invocationNum > 0 -> 0 injection, 0 disk writes (KV-cache friendly).
 2. Subagent guard: skip background subagents / Swarm workers.
 3. /compact self-healing: re-anchor dual cards (00-Core.md + 00-Radar.md) + recent self user turns.
 4. Parallel-session live delta sync: lightweight stat-gated incremental sync of other windows' updates.
-5. Three-stage single-shot deduplicated flashback (respecting optional `until` expiry):
-   - Stage 1 (0ms): high-precision keyword & colloquial alias matching.
-   - Stage 2 (on-demand): optional local ONNX semantic fallback when Stage 1 finds 0 hits.
-   - Stage 3 (<2ms, pure SQLite): 1-hop gentle association from primary hits (max 1 neighbor).
+5. High-precision single-shot deduplicated flashback (respecting optional `until` expiry):
+   - Stage 1 (0ms): high-precision keyword & colloquial alias matching (generic single-word guards).
+   - Stage 2 (<2ms, pure SQLite): explicit [[wikilink]] 1-hop neighbor ONLY (max 1 neighbor).
+   Optional local ONNX semantic search is reserved strictly for explicit on-demand `recall`/`search`.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from typing import Any
 
 from hook_common import (
     MAX_DELTA_WM_CHARS,
-    TRIVIAL_CONFIRM_RE,
     VAULT_DIR,
     emit_json,
     get_latest_inbox_mtime,
@@ -42,8 +41,14 @@ STOP_TRIGGERS = {
     "active", "done", "archived", "archive", "decision", "decisions", "daily",
     "task", "tasks", "note", "notes", "work", "test", "code", "file", "files",
     "python", "node", "git", "windows", "macos", "linux", "local", "tool", "tools",
-    "script", "antigravity", "hippocampus", "项目", "插件", "记忆", "记录", "决策",
+    "script", "google", "drive", "upload", "login", "backup", "cache", "update",
+    "install", "error", "issue", "debug", "build", "config", "system", "desktop",
+    "model", "antigravity", "hippocampus", "项目", "插件", "记忆", "记录", "决策",
     "备忘", "归档", "笔记", "文件", "问题", "方案", "设置", "配置", "系统",
+    "上传", "云盘", "脚本", "清理", "备份", "缓存", "边界", "策略", "优化",
+    "报错", "修复", "升级", "安装", "卸载", "登录", "权限", "路径", "目录",
+    "界面", "皮肤", "报告", "定位", "规范", "分工", "协作", "模式", "环境",
+    "桌面", "手机", "网页", "浏览器", "账号", "链接", "下载", "避坑", "排查",
 }
 
 MAX_FLASHBACK_ITEMS = 2
@@ -51,18 +56,9 @@ MAX_FLASHBACK_TOTAL_CHARS = 900
 MAX_SINGLE_SNIPPET_CHARS = 420
 MAX_RELATED_SNIPPET_CHARS = 260
 
-SEMANTIC_MIN_QUERY_CHARS = 5
-SEMANTIC_STRONG_COSINE = 0.56
-SEMANTIC_MARGIN_COSINE = 0.44
-SEMANTIC_MIN_MARGIN = 0.06
-ASSOC_MIN_STRENGTH = 0.70
+ASSOC_MIN_STRENGTH = 0.80
 
 UNTIL_TAG_RE = re.compile(r"\[until:(\d{4}-\d{2}-\d{2})\]", re.IGNORECASE)
-CHITCHAT_ONLY_RE = re.compile(
-    r"^(?:thanks?|thank you|thx|hi|hello|hey|bye|good morning|good night|got it|sounds good|"
-    r"嗯+|哦+|好[的呀啊啦]?|行[啊吧]?|可以[呀啊]?|收到|谢谢[你呀]?|哈哈+|早安|晚安|拜拜|没问题|明白了|懂了)[!！。.?？~～\s]*$",
-    re.IGNORECASE,
-)
 
 
 def _is_until_expired(until_raw: str | None, today_iso: str) -> bool:
@@ -74,17 +70,6 @@ def _is_until_expired(until_raw: str | None, today_iso: str) -> bool:
     except ValueError:
         return False
     return today_iso > cleaned
-
-
-def _should_try_semantic(user_clean: str) -> bool:
-    if not user_clean or user_clean.startswith("/"):
-        return False
-    compact = re.sub(r"\s+", "", user_clean)
-    if len(compact) < SEMANTIC_MIN_QUERY_CHARS:
-        return False
-    if TRIVIAL_CONFIRM_RE.match(compact) or CHITCHAT_ONLY_RE.match(user_clean):
-        return False
-    return True
 
 
 def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
@@ -201,22 +186,66 @@ def _match_decision_bullets(
             continue
         topic = m.group(1)
         topic_clean = re.sub(r"^\d{4}-\d{2}-\d{2}\s*\|\s*", "", topic).strip()
-        candidates = [
-            tok.strip()
-            for tok in TOKEN_SPLIT_RE.split(topic_clean)
-            if tok.strip()
-        ]
+        topic_main = re.sub(r"[（(][^）)]*[）)]", "", topic_clean).strip()
+        topic_plain = re.sub(r"`([^`]+)`", r"\1", topic_main).strip()
+
         matched_kw = ""
-        for cand in candidates:
-            cl = cand.lower()
-            if cl in STOP_TRIGGERS:
-                continue
-            is_ascii = all(ord(ch) < 128 for ch in cl)
-            if (is_ascii and len(cl) < 3) or ((not is_ascii) and len(cl) < 2):
-                continue
-            if _keyword_matches(user_lower, cand):
-                matched_kw = cand
-                break
+        # Rule 1: full topic phrase hit
+        topic_compact = re.sub(r"\s+", "", topic_plain.lower())
+        user_compact = re.sub(r"\s+", "", user_lower)
+        if len(topic_compact) >= 4 and topic_compact in user_compact:
+            matched_kw = topic_plain
+
+        raw_tokens = [
+            tok.strip().strip("`")
+            for tok in TOKEN_SPLIT_RE.split(topic_plain)
+            if tok.strip().strip("`")
+        ]
+
+        # Rule 1b: adjacent English bigram phrase (e.g. "Google Flow", "Clash Party")
+        if not matched_kw:
+            for i in range(len(raw_tokens) - 1):
+                w1, w2 = raw_tokens[i], raw_tokens[i + 1]
+                if not (all(ord(c) < 128 for c in w1) and all(ord(c) < 128 for c in w2)):
+                    continue
+                if len(w1) < 3 or len(w2) < 3:
+                    continue
+                if w1.lower() in STOP_TRIGGERS and w2.lower() in STOP_TRIGGERS:
+                    continue
+                if re.search(rf"(?<![a-z0-9]){re.escape(w1.lower())}\s+{re.escape(w2.lower())}(?![a-z0-9])", user_lower):
+                    matched_kw = f"{w1} {w2}"
+                    break
+
+        # Rule 2: distinctive identifier (hyphen/underscore/dot)
+        if not matched_kw:
+            ident_hits: list[str] = re.findall(r"[A-Za-z0-9][A-Za-z0-9._\-]{3,}", topic_clean)
+            for ident in ident_hits:
+                if ident.lower() in STOP_TRIGGERS:
+                    continue
+                if any(ch in ident for ch in ("-", "_", ".")) and _keyword_matches(user_lower, ident):
+                    matched_kw = ident
+                    break
+
+        # Rule 3: >= 2 distinct meaningful terms, OR single distinctive ASCII proper noun (>= 5 chars)
+        if not matched_kw:
+            matched_terms: list[str] = []
+            seen_terms: set[str] = set()
+            for cand in raw_tokens:
+                cl = cand.lower()
+                if cl in STOP_TRIGGERS or cl in seen_terms:
+                    continue
+                is_ascii = all(ord(ch) < 128 for ch in cl)
+                if (is_ascii and len(cl) < 3) or ((not is_ascii) and len(cl) < 2):
+                    continue
+                if _keyword_matches(user_lower, cand):
+                    seen_terms.add(cl)
+                    matched_terms.append(cand)
+            if len(matched_terms) >= 2:
+                matched_kw = " + ".join(matched_terms[:2])
+            elif len(matched_terms) == 1:
+                only = matched_terms[0]
+                if all(ord(ch) < 128 for ch in only) and len(only) >= 5 and only.lower() not in STOP_TRIGGERS:
+                    matched_kw = only
         if not matched_kw:
             continue
 
@@ -291,37 +320,8 @@ def find_flashbacks(user_input: str, already_flashed: set[str]) -> list[tuple[st
             results.append((rel, f"{title} ({rel} · matched '{matched_kw}')", snippet))
             total_chars += len(snippet)
 
-    # 3. Stage 2 (optional offline semantic fallback): only when keyword matching found 0 hits
-    if not results and _should_try_semantic(user_clean):
-        try:
-            import semantic_index as si
-
-            sem_hits = si.semantic_search(
-                user_clean,
-                top_k=2,
-                min_cosine=SEMANTIC_MARGIN_COSINE,
-                include_archive=True,
-                exclude_ids=already_flashed,
-                vault_dir=VAULT_DIR,
-            )
-            if sem_hits:
-                top = sem_hits[0]
-                cos = float(top["cosine"])
-                margin = float(top.get("margin", 0.0))
-                if cos >= SEMANTIC_STRONG_COSINE or (
-                    cos >= SEMANTIC_MARGIN_COSINE and margin >= SEMANTIC_MIN_MARGIN
-                ):
-                    snippet = (top.get("snippet") or top.get("summary") or "").strip()
-                    if snippet:
-                        if len(snippet) > MAX_SINGLE_SNIPPET_CHARS:
-                            snippet = snippet[:MAX_SINGLE_SNIPPET_CHARS].rstrip() + "..."
-                        label = f"{top['title']} ({top['rel_path']} · semantic {cos:.2f})"
-                        results.append((top["entry_id"], label, snippet))
-                        total_chars += len(snippet)
-        except Exception:
-            pass
-
-    # 4. Stage 3 (<2ms pure SQLite 1-hop gentle association): at most 1 strong neighbor
+    # 3. Stage 2 (<2ms pure SQLite explicit [[wikilink]] 1-hop only): at most 1 neighbor
+    # Automatic per-turn semantic fallback is disabled to avoid noisy low-confidence hits.
     if results and len(results) < MAX_FLASHBACK_ITEMS:
         try:
             import semantic_index as si
@@ -333,6 +333,7 @@ def find_flashbacks(user_input: str, already_flashed: set[str]) -> list[tuple[st
                 exclude_ids=excl,
                 max_items=1,
                 min_strength=ASSOC_MIN_STRENGTH,
+                reasons=("wikilink",),
                 include_archive=True,
                 vault_dir=VAULT_DIR,
             )

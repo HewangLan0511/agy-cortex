@@ -338,7 +338,8 @@ def cmd_search(
                 [sem_hits[0]["entry_id"]],
                 exclude_ids=excl,
                 max_items=1,
-                min_strength=0.68,
+                min_strength=0.80,
+                reasons=("wikilink",),
                 include_archive=include_archive,
                 vault_dir=VAULT_DIR,
             )
@@ -375,6 +376,7 @@ def cmd_recall(
             top_k=top_k,
             min_cosine=0.40,
             include_archive=include_archive,
+            dedupe_by_file=True,
             vault_dir=VAULT_DIR,
         )
     except Exception as exc:
@@ -398,7 +400,8 @@ def cmd_recall(
             [hits[0]["entry_id"]],
             exclude_ids=excl,
             max_items=2,
-            min_strength=0.65,
+            min_strength=0.80,
+            reasons=("wikilink",),
             include_archive=include_archive,
             vault_dir=VAULT_DIR,
         )
@@ -546,8 +549,13 @@ def cmd_build_radar(top: int = 5) -> int:
         res = si.build_index(vault_dir=VAULT_DIR, force=False)
         if res.get("ok"):
             idx_note = f" | index=docs:{res['total_docs']},enc:{res['encoded']},edges:{res['edges']}({res['elapsed_ms']}ms)"
-    except Exception:
-        pass
+        elif res.get("reason") != "model_not_configured":
+            reason = res.get("reason", "unknown")
+            print(f"INDEX_WARN: build_index skipped: {reason}", file=sys.stderr)
+            idx_note = f" | index=skipped({reason})"
+    except Exception as exc:
+        print(f"INDEX_WARN: build_index failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        idx_note = f" | index=ERROR({type(exc).__name__})"
     print(
         f"RADAR_BUILT: shown={len(shown)} total={len(items)} shelved={shelved} "
         f"| core_chars={core_chars}/{MAX_CORE_CHARS} ({core_state}){idx_note}"
