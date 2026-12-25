@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""PreInvocation hook (v2.2):
+"""PreInvocation hook (v2.3):
 1. Steady-state fast path: invocationNum > 0 -> 0 injection, 0 disk writes (KV-cache friendly).
 2. Subagent guard: skip background subagents / Swarm workers.
 3. /compact self-healing: re-anchor dual cards (00-Core.md + 00-Radar.md) + recent self user turns.
 4. Parallel-session live delta sync: lightweight stat-gated incremental sync of other windows' updates.
-5. High-precision single-shot deduplicated flashback (respecting optional `until` expiry):
-   - Stage 1 (0ms): high-precision keyword & colloquial alias matching (generic single-word guards).
-   - Stage 2 (<2ms, pure SQLite): explicit [[wikilink]] 1-hop neighbor ONLY (max 1 neighbor).
-   Optional local ONNX semantic search is reserved strictly for explicit on-demand `recall`/`search`.
+5. Two-tier single-shot deduplicated flashback (respecting optional `until` expiry & feedback rules):
+   - Tier 1 (0ms, hard hits): high-precision keyword/alias & decision-bullet matching
+     (generic single-word guards + per-note `suppress_triggers`), injecting concise snippets.
+   - Tier 2 (subconscious bookmarks — directory titles only, NEVER body paragraphs):
+     * Optional offline BYOM ONNX section-level semantic recall (for substantive non-chitchat
+       queries, filtered by explicit negative anchors & soft implicit-feedback cooldowns).
+     * Pure SQLite (<2ms) explicit [[wikilink]] 1-hop neighbor (canonical sec_idx=0,
+       filtered by explicit `mute_edges` & soft cooldowns).
+   - Main model sees tiny 1-line bookmarks with exact `#Lstart-Lend` ranges and decides
+     whether to `read_file` or ignore; Stop hook settles hit/miss automatically.
 """
 
 from __future__ import annotations
@@ -52,13 +58,29 @@ STOP_TRIGGERS = {
 }
 
 MAX_FLASHBACK_ITEMS = 2
-MAX_FLASHBACK_TOTAL_CHARS = 900
-MAX_SINGLE_SNIPPET_CHARS = 420
-MAX_RELATED_SNIPPET_CHARS = 260
+MAX_FLASHBACK_TOTAL_CHARS = 850
+MAX_SINGLE_SNIPPET_CHARS = 400
+MAX_BOOKMARK_ITEMS = 3
+MAX_BOOKMARK_SUMMARY_CHARS = 48
 
 ASSOC_MIN_STRENGTH = 0.80
 
+# Calibrated section-level semantic gates (suppresses generic noise while catching real clues)
+SEM_MIN_COSINE = 0.52
+SEM_HIGH_COSINE = 0.56
+SEM_MIN_FILE_MARGIN = 0.015
+SEM_MIN_LIFT = 0.045
+SEM_MIN_EFFECTIVE_CHARS = 6
+
 UNTIL_TAG_RE = re.compile(r"\[until:(\d{4}-\d{2}-\d{2})\]", re.IGNORECASE)
+CHITCHAT_RE = re.compile(
+    r"^(?:早安|早啊|早上好|午安|晚安|睡了|睡觉了|我去睡了|去睡了|好累|累了|困了|饿了|"
+    r"谢谢|感谢|辛苦了|好的|好吧|好耶|行吧|可以|没问题|收到|明白|知道了|懂了|"
+    r"嗯+|哦+|啊+|哈哈+|呵呵+|嘿嘿+|呜呜+|来做吧|开始吧|继续吧?|搞吧|弄吧|来吧|"
+    r"ok|okay|yes|no|thx|thanks|good\s*(?:morning|night)|hi|hello|hey|sure|got it|continue)[!！。.~～?？\s]*$",
+    re.IGNORECASE,
+)
+EFFECTIVE_CHAR_RE = re.compile(r"[A-Za-z0-9\u4e00-\u9fff]")
 
 
 def _is_until_expired(until_raw: str | None, today_iso: str) -> bool:
@@ -96,11 +118,9 @@ def _clean_list_field(raw: str) -> list[str]:
 def _extract_triggers_from_note(path: Path, meta: dict[str, str]) -> list[str]:
     triggers: list[str] = []
 
-    # 1. Explicit keywords / colloquial aliases in YAML frontmatter (highest precision)
     for key in ("keywords", "aliases"):
         triggers.extend(_clean_list_field(meta.get(key, "")))
 
-    # 2. Stem (e.g. quantum-router, billing-service)
     stem = path.stem.strip()
     if stem.lower() != "readme":
         triggers.append(stem)
@@ -109,7 +129,6 @@ def _extract_triggers_from_note(path: Path, meta: dict[str, str]) -> list[str]:
             for p in parts:
                 triggers.append(p)
 
-    # 3. Title chunks
     title = meta.get("title", "").strip()
     if title:
         for chunk in re.split(r"[()（）/|\-—:：]+", title):
@@ -117,7 +136,6 @@ def _extract_triggers_from_note(path: Path, meta: dict[str, str]) -> list[str]:
             if c:
                 triggers.append(c)
 
-    # 4. Specific tags
     for tag in _clean_list_field(meta.get("tags", "")):
         triggers.append(tag)
 
@@ -159,13 +177,45 @@ def _summarize_note_body(body: str, max_chars: int = MAX_SINGLE_SNIPPET_CHARS) -
     return joined
 
 
+def _is_suppressed_trigger(
+    rel: str,
+    trigger: str,
+    suppressed_map: dict[str, set[str]],
+) -> bool:
+    if not suppressed_map:
+        return False
+    tl = trigger.strip().lower()
+    if not tl:
+        return False
+    rel_low = rel.replace("\\", "/").lstrip("./").lower()
+    if tl in suppressed_map.get("*", set()):
+        return True
+    return tl in suppressed_map.get(rel_low, set())
+
+
+def _is_substantive_for_semantic(user_clean: str) -> bool:
+    if not user_clean or CHITCHAT_RE.match(user_clean):
+        return False
+    eff = EFFECTIVE_CHAR_RE.findall(user_clean)
+    return len(eff) >= SEM_MIN_EFFECTIVE_CHARS
+
+
+def _format_line_ref(rel_path: str, line_start: int, line_end: int) -> str:
+    if line_start >= 1 and line_end >= line_start:
+        if line_end == line_start:
+            return f"{rel_path}#L{line_start}"
+        return f"{rel_path}#L{line_start}-L{line_end}"
+    return rel_path
+
+
 def _match_decision_bullets(
     path: Path,
     rel: str,
     user_lower: str,
     already_flashed: set[str],
+    suppressed_map: dict[str, set[str]],
 ) -> list[tuple[str, str, str]]:
-    """For bullet-list notes like 03-Decisions/README.md, match individual bullet lines."""
+    """Match individual bullet entries in 03-Decisions/README.md."""
     hits: list[tuple[str, str, str]] = []
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -196,43 +246,50 @@ def _match_decision_bullets(
         if len(topic_compact) >= 4 and topic_compact in user_compact:
             matched_kw = topic_plain
 
-        raw_tokens = [
-            tok.strip().strip("`")
-            for tok in TOKEN_SPLIT_RE.split(topic_plain)
-            if tok.strip().strip("`")
-        ]
-
-        # Rule 1b: adjacent English bigram phrase (e.g. "Google Flow", "Clash Party")
+        # Rule 1b: adjacent non-trivial bigram phrase (e.g. "Google Flow", "Clash Party")
         if not matched_kw:
-            for i in range(len(raw_tokens) - 1):
-                w1, w2 = raw_tokens[i], raw_tokens[i + 1]
+            raw_for_bg = [
+                tok.strip().strip("`")
+                for tok in TOKEN_SPLIT_RE.split(topic_plain)
+                if tok.strip().strip("`")
+            ]
+            for i in range(len(raw_for_bg) - 1):
+                w1, w2 = raw_for_bg[i], raw_for_bg[i + 1]
                 if not (all(ord(c) < 128 for c in w1) and all(ord(c) < 128 for c in w2)):
                     continue
                 if len(w1) < 3 or len(w2) < 3:
                     continue
                 if w1.lower() in STOP_TRIGGERS and w2.lower() in STOP_TRIGGERS:
                     continue
+                phrase = f"{w1} {w2}"
+                if _is_suppressed_trigger(rel, phrase, suppressed_map):
+                    continue
                 if re.search(rf"(?<![a-z0-9]){re.escape(w1.lower())}\s+{re.escape(w2.lower())}(?![a-z0-9])", user_lower):
-                    matched_kw = f"{w1} {w2}"
+                    matched_kw = phrase
                     break
 
-        # Rule 2: distinctive identifier (hyphen/underscore/dot)
+        # Rule 2 & 3: distinctive identifier or >= 2 meaningful terms
+        raw_tokens = [
+            tok.strip().strip("`")
+            for tok in TOKEN_SPLIT_RE.split(topic_plain)
+            if tok.strip().strip("`")
+        ]
         if not matched_kw:
             ident_hits: list[str] = re.findall(r"[A-Za-z0-9][A-Za-z0-9._\-]{3,}", topic_clean)
             for ident in ident_hits:
-                if ident.lower() in STOP_TRIGGERS:
+                il = ident.lower()
+                if il in STOP_TRIGGERS or _is_suppressed_trigger(rel, ident, suppressed_map):
                     continue
                 if any(ch in ident for ch in ("-", "_", ".")) and _keyword_matches(user_lower, ident):
                     matched_kw = ident
                     break
 
-        # Rule 3: >= 2 distinct meaningful terms, OR single distinctive ASCII proper noun (>= 5 chars)
         if not matched_kw:
             matched_terms: list[str] = []
             seen_terms: set[str] = set()
             for cand in raw_tokens:
                 cl = cand.lower()
-                if cl in STOP_TRIGGERS or cl in seen_terms:
+                if cl in STOP_TRIGGERS or cl in seen_terms or _is_suppressed_trigger(rel, cand, suppressed_map):
                     continue
                 is_ascii = all(ord(ch) < 128 for ch in cl)
                 if (is_ascii and len(cl) < 3) or ((not is_ascii) and len(cl) < 2):
@@ -246,7 +303,7 @@ def _match_decision_bullets(
                 only = matched_terms[0]
                 if all(ord(ch) < 128 for ch in only) and len(only) >= 5 and only.lower() not in STOP_TRIGGERS:
                     matched_kw = only
-        if not matched_kw:
+        if not matched_kw or _is_suppressed_trigger(rel, matched_kw, suppressed_map):
             continue
 
         entry_hash = hashlib.sha1(topic_clean.encode("utf-8")).hexdigest()[:8]
@@ -261,35 +318,48 @@ def _match_decision_bullets(
     return hits
 
 
-def find_flashbacks(user_input: str, already_flashed: set[str]) -> list[tuple[str, str, str]]:
-    """Return up to MAX_FLASHBACK_ITEMS tuples of (entry_id, label, snippet)."""
+def find_flashbacks(
+    user_input: str,
+    already_flashed: set[str],
+) -> tuple[list[tuple[str, str, str]], list[dict[str, Any]]]:
+    """Two-tier recall:
+    - hard_hits: up to MAX_FLASHBACK_ITEMS high-precision keyword/decision snippets.
+    - bookmarks: up to 3 tiny directory-only subconscious cues (semantic + wikilink 1-hop).
+    """
     user_clean = (user_input or "").strip()
     if len(user_clean) < 2:
-        return []
+        return [], []
     user_lower = user_clean.lower()
 
-    results: list[tuple[str, str, str]] = []
+    suppressed_map: dict[str, set[str]] = {}
+    try:
+        import semantic_index as si
+
+        suppressed_map = si.get_suppressed_triggers_map(VAULT_DIR)
+    except Exception:
+        si = None  # type: ignore[assignment]
+
+    hard_hits: list[tuple[str, str, str]] = []
     total_chars = 0
 
-    # 1. Decision bullets (high-value pitfall reminders)
+    # Tier 1a. Decision bullets (high-value pitfall reminders)
     decisions_readme = VAULT_DIR / "03-Decisions" / "README.md"
     if decisions_readme.is_file():
         rel = str(decisions_readme.relative_to(VAULT_DIR)).replace("\\", "/")
-        for item in _match_decision_bullets(decisions_readme, rel, user_lower, already_flashed):
-            if len(results) >= MAX_FLASHBACK_ITEMS:
+        for item in _match_decision_bullets(decisions_readme, rel, user_lower, already_flashed, suppressed_map):
+            if len(hard_hits) >= MAX_FLASHBACK_ITEMS:
                 break
-            if total_chars + len(item[2]) > MAX_FLASHBACK_TOTAL_CHARS and results:
+            if total_chars + len(item[2]) > MAX_FLASHBACK_TOTAL_CHARS and hard_hits:
                 break
-            results.append(item)
+            hard_hits.append(item)
             total_chars += len(item[2])
 
-    # 2. Active project notes & archived notes
-    scan_dirs = [VAULT_DIR / "02-Projects", VAULT_DIR / "99-Archive"]
-    for folder in scan_dirs:
-        if len(results) >= MAX_FLASHBACK_ITEMS or not folder.is_dir():
+    # Tier 1b. Active project notes & archived notes (exact keyword/alias match)
+    for folder in (VAULT_DIR / "02-Projects", VAULT_DIR / "99-Archive"):
+        if len(hard_hits) >= MAX_FLASHBACK_ITEMS or not folder.is_dir():
             continue
         for path in sorted(folder.glob("*.md")):
-            if len(results) >= MAX_FLASHBACK_ITEMS:
+            if len(hard_hits) >= MAX_FLASHBACK_ITEMS:
                 break
             if path.name.lower() == "readme.md":
                 continue
@@ -306,6 +376,8 @@ def find_flashbacks(user_input: str, already_flashed: set[str]) -> list[tuple[st
             triggers = _extract_triggers_from_note(path, meta)
             matched_kw = ""
             for trig in triggers:
+                if _is_suppressed_trigger(rel, trig, suppressed_map):
+                    continue
                 if _keyword_matches(user_lower, trig):
                     matched_kw = trig
                     break
@@ -314,46 +386,123 @@ def find_flashbacks(user_input: str, already_flashed: set[str]) -> list[tuple[st
             snippet = _summarize_note_body(body)
             if not snippet:
                 continue
-            if total_chars + len(snippet) > MAX_FLASHBACK_TOTAL_CHARS and results:
+            if total_chars + len(snippet) > MAX_FLASHBACK_TOTAL_CHARS and hard_hits:
                 break
             title = meta.get("title") or path.stem
-            results.append((rel, f"{title} ({rel} · matched '{matched_kw}')", snippet))
+            hard_hits.append((rel, f"{title} ({rel} · matched '{matched_kw}')", snippet))
             total_chars += len(snippet)
 
-    # 3. Stage 2 (<2ms pure SQLite explicit [[wikilink]] 1-hop only): at most 1 neighbor
-    # Automatic per-turn semantic fallback is disabled to avoid noisy low-confidence hits.
-    if results and len(results) < MAX_FLASHBACK_ITEMS:
-        try:
-            import semantic_index as si
+    # Tier 2: Subconscious directory-only bookmarks (never inject body paragraphs)
+    bookmarks: list[dict[str, Any]] = []
+    bookmark_budget = max(1, MAX_BOOKMARK_ITEMS - len(hard_hits))
+    if si is None:
+        return hard_hits, bookmarks
 
-            anchor_ids = [item[0] for item in results]
-            excl = set(already_flashed) | set(anchor_ids)
-            related = si.get_related_entries(
-                anchor_ids,
-                exclude_ids=excl,
-                max_items=1,
-                min_strength=ASSOC_MIN_STRENGTH,
-                reasons=("wikilink",),
+    hard_ids = {item[0] for item in hard_hits}
+    hard_rels = {item[0].split("#", 1)[0].lower() for item in hard_hits}
+    seen_bm_rels: set[str] = set(hard_rels) | {x.split("#", 1)[0].lower() for x in already_flashed if "#" not in x}
+
+    # Tier 2a: Optional offline ONNX section-level semantic bookmarks (strict Fail-Open)
+    sem_budget = max(0, bookmark_budget - (1 if hard_hits else 0))
+    if sem_budget > 0 and _is_substantive_for_semantic(user_clean):
+        try:
+            excl_ids = set(already_flashed) | hard_ids
+            sem_hits = si.semantic_search(
+                user_clean,
+                top_k=sem_budget + 2,
+                min_cosine=SEM_MIN_COSINE,
                 include_archive=True,
+                exclude_ids=excl_ids,
+                dedupe_by_file=True,
+                max_per_file=1,
+                apply_feedback=True,
                 vault_dir=VAULT_DIR,
             )
-            if related:
-                rel_item = related[0]
-                snippet = (rel_item.get("snippet") or rel_item.get("summary") or "").strip()
-                if snippet:
-                    if len(snippet) > MAX_RELATED_SNIPPET_CHARS:
-                        snippet = snippet[:MAX_RELATED_SNIPPET_CHARS].rstrip() + "..."
-                    if total_chars + len(snippet) <= MAX_FLASHBACK_TOTAL_CHARS:
-                        label = (
-                            f"{rel_item['title']} ({rel_item['rel_path']} · "
-                            f"1-hop {rel_item['reason']} from '{rel_item['anchor_title']}' {rel_item['strength']:.2f})"
-                        )
-                        results.append((rel_item["entry_id"], label, snippet))
-                        total_chars += len(snippet)
+            for h in sem_hits:
+                if len(bookmarks) >= sem_budget:
+                    break
+                cos = float(h.get("cosine") or 0.0)
+                f_margin = float(h.get("file_margin") or 0.0)
+                lift = float(h.get("lift") or 0.0)
+                passes = (cos >= SEM_HIGH_COSINE) or (
+                    cos >= SEM_MIN_COSINE and (f_margin >= SEM_MIN_FILE_MARGIN or lift >= SEM_MIN_LIFT)
+                )
+                if not passes:
+                    continue
+                rel_p = str(h["rel_path"])
+                rel_low = rel_p.lower()
+                if h["kind"] != "decision" and rel_low in seen_bm_rels:
+                    continue
+                seen_bm_rels.add(rel_low)
+                summ = (h.get("summary") or "").strip()
+                if len(summ) > MAX_BOOKMARK_SUMMARY_CHARS:
+                    summ = summ[: MAX_BOOKMARK_SUMMARY_CHARS - 1].rstrip() + "..."
+                stat_key = f"semantic:{str(h['entry_id']).lower()}" if h["kind"] == "decision" else f"semantic:{rel_low}"
+                bookmarks.append(
+                    {
+                        "entry_id": h["entry_id"],
+                        "target_key": stat_key,
+                        "channel": "semantic",
+                        "rel_path": rel_p,
+                        "kind": h["kind"],
+                        "title": h["title"],
+                        "summary": summ,
+                        "line_start": int(h.get("line_start") or 1),
+                        "line_end": int(h.get("line_end") or 1),
+                        "tag": f"semantic {cos:.2f}",
+                    }
+                )
         except Exception:
             pass
 
-    return results
+    # Tier 2b: Pure SQLite (<2ms) explicit [[wikilink]] 1-hop bookmark (canonical sec_idx=0)
+    if len(bookmarks) < bookmark_budget:
+        anchors: list[str] = [item[0] for item in hard_hits]
+        if not anchors and bookmarks:
+            anchors = [bookmarks[0]["entry_id"]]
+        if anchors:
+            try:
+                excl_all = set(already_flashed) | hard_ids | {b["entry_id"] for b in bookmarks} | {
+                    b["rel_path"] for b in bookmarks if b.get("kind") != "decision"
+                }
+                related = si.get_related_entries(
+                    anchors,
+                    exclude_ids=excl_all,
+                    max_items=1,
+                    min_strength=ASSOC_MIN_STRENGTH,
+                    reasons=("wikilink",),
+                    include_archive=True,
+                    apply_feedback=True,
+                    vault_dir=VAULT_DIR,
+                )
+                if related:
+                    r = related[0]
+                    dst_rel = str(r["rel_path"])
+                    dst_low = dst_rel.lower()
+                    src_low = str(r.get("anchor_rel") or "").lower()
+                    if dst_low not in seen_bm_rels:
+                        seen_bm_rels.add(dst_low)
+                        summ = (r.get("summary") or "").strip()
+                        if len(summ) > MAX_BOOKMARK_SUMMARY_CHARS:
+                            summ = summ[: MAX_BOOKMARK_SUMMARY_CHARS - 1].rstrip() + "..."
+                        bookmarks.append(
+                            {
+                                "entry_id": r["entry_id"],
+                                "target_key": f"wikilink:{src_low}->{dst_low}",
+                                "channel": "wikilink",
+                                "rel_path": dst_rel,
+                                "kind": r.get("kind", "note"),
+                                "title": r["title"],
+                                "summary": summ,
+                                "line_start": int(r.get("line_start") or 1),
+                                "line_end": int(r.get("line_end") or 1),
+                                "tag": f"1-hop wikilink <- {r['anchor_title']}",
+                            }
+                        )
+            except Exception:
+                pass
+
+    return hard_hits, bookmarks
 
 
 def run_pre_invocation(event: dict[str, Any]) -> dict[str, Any]:
@@ -384,7 +533,7 @@ def run_pre_invocation(event: dict[str, Any]) -> dict[str, Any]:
     inject_parts: list[str] = []
     dirty = False
 
-    # 1. /compact self-healing: re-anchor dual cards + recent self user turns
+    # 1. /compact self-healing: re-anchor dual cards + recover latest self user turns
     if curr_compact and curr_compact != last_compact:
         msg, digest = load_impressions_text(reason="compact")
         if msg:
@@ -397,7 +546,7 @@ def run_pre_invocation(event: dict[str, Any]) -> dict[str, Any]:
         flashed_set.clear()
         dirty = True
 
-    # 2. Fresh user input: parallel-session working memory delta sync + keyword flashback
+    # 2. Fresh user input: parallel-session live delta sync + two-tier flashback
     if curr_user_input and curr_user_input != prev_user_input:
         latest_mtime = get_latest_inbox_mtime()
         last_wm_mtime = float(runtime.get("last_wm_mtime") or 0.0)
@@ -415,14 +564,40 @@ def run_pre_invocation(event: dict[str, Any]) -> dict[str, Any]:
                 runtime["last_wm_ts"] = new_wm_ts
             runtime["last_wm_mtime"] = latest_mtime
 
-        flashbacks = find_flashbacks(curr_user_input, flashed_set)
-        if flashbacks:
-            lines = ["[AGY Hippocampus · Single-Shot Memory Flashback]"]
-            for entry_id, label, snippet in flashbacks:
+        hard_hits, bookmarks = find_flashbacks(curr_user_input, flashed_set)
+        if hard_hits:
+            lines = ["[AGY Hippocampus · Memory Flashback (Single-Shot)]"]
+            for entry_id, label, snippet in hard_hits:
                 flashed_set.add(entry_id)
                 lines.append(f"### {label}\n{snippet}")
-            lines.append("(Read the full Markdown note via read_file if deeper context is needed.)")
+            lines.append("(Read the full note via read_file if deeper details are needed.)")
             inject_parts.append("\n\n".join(lines))
+
+        if bookmarks:
+            bm_lines = ["[AGY Hippocampus · Subconscious Cues (Directory Titles Only — Ignore If Irrelevant)]"]
+            pending = list(runtime.get("pending_bookmarks") or [])
+            pending_keys = {str(x.get("target_key") or "") for x in pending if isinstance(x, dict)}
+            for b in bookmarks:
+                flashed_set.add(b["entry_id"])
+                if b.get("kind") != "decision":
+                    flashed_set.add(b["rel_path"])
+                ref = _format_line_ref(b["rel_path"], b["line_start"], b["line_end"])
+                summ_part = f" — {b['summary']}" if b.get("summary") else ""
+                bm_lines.append(f"- [{b['tag']}] {b['title']}{summ_part} ({ref})")
+                if b["target_key"] not in pending_keys:
+                    pending.append(
+                        {
+                            "target_key": b["target_key"],
+                            "channel": b["channel"],
+                            "rel_path": b["rel_path"],
+                            "title": b["title"],
+                        }
+                    )
+                    pending_keys.add(b["target_key"])
+            bm_lines.append("(Only call read_file with the path/line range if relevant; ignored cues cool down automatically.)")
+            inject_parts.append("\n".join(bm_lines))
+            runtime["pending_bookmarks"] = pending[-10:]
+
         runtime["last_user_input"] = curr_user_input
         dirty = True
 

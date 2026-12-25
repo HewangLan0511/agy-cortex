@@ -389,7 +389,12 @@ def cmd_recall(
 
     for idx, h in enumerate(hits, start=1):
         arch = " [archive]" if h["in_archive"] else ""
-        print(f"{idx}. [cos={h['cosine']:.3f} margin={h['margin']:+.3f}]{arch} {h['title']} ({h['rel_path']})")
+        ls, le = h.get("line_start", 1), h.get("line_end", 1)
+        loc = f"{h['rel_path']}#L{ls}-L{le}" if le > ls else f"{h['rel_path']}#L{ls}"
+        print(
+            f"{idx}. [cos={h['cosine']:.3f} fm={h.get('file_margin', h['margin']):+.3f} lift={h.get('lift', 0.0):+.3f}]"
+            f"{arch} {h['title']} ({loc})"
+        )
         print(f"   {h['summary']}")
 
     try:
@@ -430,9 +435,126 @@ def cmd_index_build(force: bool = False) -> int:
         return 1
     print(
         f"INDEX_BUILT: docs={res['total_docs']} encoded={res['encoded']} removed={res['removed']} "
-        f"edges={res['edges']} pooling={res['pooling']} force={res['force']} "
+        f"edges={res['edges']} neg={res.get('negative_anchors', 0)} pooling={res['pooling']} force={res['force']} "
         f"elapsed={res['elapsed_ms']}ms | model={res['model_dir']}"
     )
+    return 0
+
+
+def cmd_fb_mute_trigger(rel_path: str, trigger: str, reason: str = "") -> int:
+    import semantic_index as si
+
+    res = si.add_suppress_trigger(rel_path, trigger, reason=reason, vault_dir=VAULT_DIR)
+    r = res["rule"]
+    print(f"FB_TRIGGER_{res['status'].upper()}: id={r['id']} rel={r['rel_path']} trigger={r['trigger']}")
+    return 0
+
+
+def cmd_fb_mute_edge(src_rel: str, dst_rel: str, reason: str = "") -> int:
+    import semantic_index as si
+
+    res = si.add_mute_edge(src_rel, dst_rel, reason=reason, vault_dir=VAULT_DIR)
+    r = res["rule"]
+    print(f"FB_EDGE_{res['status'].upper()}: id={r['id']} {r['src_rel']} -> {r['dst_rel']}")
+    return 0
+
+
+def cmd_fb_ban_query(rel_path: str, query_text: str, reason: str = "") -> int:
+    import semantic_index as si
+
+    res = si.add_negative_anchor(rel_path, query_text, reason=reason, vault_dir=VAULT_DIR)
+    r = res["rule"]
+    print(
+        f"FB_NEG_ANCHOR_{res['status'].upper()}: id={r['id']} rel={r['rel_path']} "
+        f"synced={res.get('synced', False)} | query={r['query']}"
+    )
+    return 0
+
+
+def cmd_fb_rules() -> int:
+    import semantic_index as si
+
+    rules = si.load_flashback_rules(VAULT_DIR)
+    st = rules.get("suppress_triggers", [])
+    me = rules.get("mute_edges", [])
+    na = rules.get("negative_anchors", [])
+    print(
+        f"FLASHBACK_RULES (updated={rules.get('updated_at') or '-'}): "
+        f"suppress_triggers={len(st)} mute_edges={len(me)} negative_anchors={len(na)}"
+    )
+    if st:
+        print("\n[Suppressed Triggers]")
+        for r in st:
+            rs = f" ({r['reason']})" if r.get("reason") else ""
+            print(f"- {r['id']} | {r['rel_path']} x '{r['trigger']}'{rs}")
+    if me:
+        print("\n[Muted Wikilink Edges]")
+        for r in me:
+            rs = f" ({r['reason']})" if r.get("reason") else ""
+            print(f"- {r['id']} | {r['src_rel']} -x-> {r['dst_rel']}{rs}")
+    if na:
+        print("\n[Semantic Negative Anchors]")
+        for r in na:
+            rs = f" ({r['reason']})" if r.get("reason") else ""
+            print(f"- {r['id']} | {r['rel_path']} x '{r['query']}'{rs}")
+    if not (st or me or na):
+        print("EMPTY (no explicit correction rules)")
+    return 0
+
+
+def cmd_fb_unmute(rule_id: str) -> int:
+    import semantic_index as si
+
+    res = si.remove_flashback_rule(rule_id, vault_dir=VAULT_DIR)
+    if res["status"] == "not_found":
+        print(f"FB_RULE_NOT_FOUND: {rule_id}")
+        return 1
+    print(f"FB_RULE_REMOVED: id={rule_id} bucket={res['bucket']}")
+    return 0
+
+
+def cmd_fb_report(days: int = 7) -> int:
+    import semantic_index as si
+
+    rep = si.get_flashback_report(days=days, vault_dir=VAULT_DIR)
+    rs = rep["rules_summary"]
+    print(
+        f"FLASHBACK_REPORT (as_of={rep['as_of']}, window={rep['window_days']}d, tracked={rep['total_tracked']}) | "
+        f"rules: trigger={rs['suppress_triggers']} edge={rs['mute_edges']} neg={rs['negative_anchors']}"
+    )
+    print("\n[Noisy Candidates (repeatedly shown, 0 opened)]")
+    if rep["noisy_candidates"]:
+        for it in rep["noisy_candidates"]:
+            cool = f" [cooled until {it['cooldown_until']}]" if it.get("cooldown_until") else ""
+            print(
+                f"- {it['target_key']} | shown={it['shown_count']} hit={it['hit_count']} "
+                f"miss={it['miss_count']} streak={it['miss_streak']}{cool} | {it['title']}"
+            )
+    else:
+        print("- (none)")
+
+    if rep["in_cooldown"]:
+        print("\n[In Soft Cooldown (30-day quiet window)]")
+        for it in rep["in_cooldown"]:
+            print(
+                f"- {it['target_key']} | until={it['cooldown_until']} "
+                f"(shown={it['shown_count']} hit={it['hit_count']} miss={it['miss_count']})"
+            )
+
+    if rep["top_useful"]:
+        print("\n[Top Useful Hits]")
+        for it in rep["top_useful"]:
+            print(
+                f"- {it['target_key']} | hit={it['hit_count']}/{it['shown_count']} | {it['title']}"
+            )
+    return 0
+
+
+def cmd_fb_reset_stats(target: str | None = None) -> int:
+    import semantic_index as si
+
+    removed = si.reset_flashback_stats(target, vault_dir=VAULT_DIR)
+    print(f"FB_STATS_RESET: removed={removed} target={target or 'ALL'}")
     return 0
 
 
@@ -1165,7 +1287,7 @@ def cmd_pack_backup(out_dir: str | None, include_persona: bool = True) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="AGY Hippocampus CLI (v2.1): human-like local Obsidian memory helper")
+    parser = argparse.ArgumentParser(description="AGY Hippocampus CLI (v2.3): human-like local Obsidian memory helper")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("init", help="Initialize vault folders and starter templates")
@@ -1186,6 +1308,32 @@ def main() -> int:
     p_idx_build.add_argument("--force", action="store_true", help="Rebuild all vectors from scratch")
 
     sub.add_parser("index-status", help="Inspect optional local ONNX model and semantic index status")
+
+    p_fb_mt = sub.add_parser("fb-mute-trigger", help="Suppress a specific keyword trigger for one note (or '*')")
+    p_fb_mt.add_argument("rel_path", help="Vault-relative note path (e.g. 02-Projects/foo.md) or '*'")
+    p_fb_mt.add_argument("trigger", help="Trigger keyword/alias to suppress for this note")
+    p_fb_mt.add_argument("--reason", default="", help="Optional human note")
+
+    p_fb_me = sub.add_parser("fb-mute-edge", help="Mute an automatic wikilink 1-hop edge without editing Markdown")
+    p_fb_me.add_argument("src_rel", help="Source note relative path (or '*')")
+    p_fb_me.add_argument("dst_rel", help="Destination note relative path")
+    p_fb_me.add_argument("--reason", default="", help="Optional human note")
+
+    p_fb_bq = sub.add_parser("fb-ban-query", help="Add a semantic negative anchor (minefield) for a note")
+    p_fb_bq.add_argument("rel_path", help="Vault-relative note path that falsely triggered")
+    p_fb_bq.add_argument("query", help="The user phrase that should NOT recall this note")
+    p_fb_bq.add_argument("--reason", default="", help="Optional human note")
+
+    sub.add_parser("fb-rules", help="List all explicit flashback correction rules")
+
+    p_fb_un = sub.add_parser("fb-unmute", help="Remove an explicit correction rule by ID (fully reversible)")
+    p_fb_un.add_argument("rule_id", help="Rule ID from fb-rules (e.g. tr-xxxxxx / ed-xxxxxx / na-xxxxxx)")
+
+    p_fb_rep = sub.add_parser("fb-report", help="Show weekly flashback hygiene report (noisy/cooled/useful)")
+    p_fb_rep.add_argument("--days", type=int, default=7, help="Lookback window in days (default: 7)")
+
+    p_fb_rst = sub.add_parser("fb-reset-stats", help="Reset implicit flashback cooldown/stats")
+    p_fb_rst.add_argument("--target", default=None, help="Optional target_key or rel_path (default: reset all)")
 
     p_rank = sub.add_parser("rank", help="List memory notes ranked by effective heat score")
     p_rank.add_argument("--no-archive", action="store_true", help="Exclude 99-Archive")
@@ -1263,6 +1411,20 @@ def main() -> int:
         return cmd_index_build(force=args.force)
     if args.cmd == "index-status":
         return cmd_index_status()
+    if args.cmd == "fb-mute-trigger":
+        return cmd_fb_mute_trigger(args.rel_path, args.trigger, reason=args.reason)
+    if args.cmd == "fb-mute-edge":
+        return cmd_fb_mute_edge(args.src_rel, args.dst_rel, reason=args.reason)
+    if args.cmd == "fb-ban-query":
+        return cmd_fb_ban_query(args.rel_path, args.query, reason=args.reason)
+    if args.cmd == "fb-rules":
+        return cmd_fb_rules()
+    if args.cmd == "fb-unmute":
+        return cmd_fb_unmute(args.rule_id)
+    if args.cmd == "fb-report":
+        return cmd_fb_report(days=args.days)
+    if args.cmd == "fb-reset-stats":
+        return cmd_fb_reset_stats(target=args.target)
     if args.cmd == "rank":
         return cmd_rank(include_archive=not args.no_archive)
     if args.cmd == "touch":

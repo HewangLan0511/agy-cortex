@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automated end-to-end test suite for agy-hippocampus v2.2 (stdlib unittest only)."""
+"""Automated end-to-end test suite for agy-hippocampus v2.3 (stdlib unittest only)."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ class TestAgyHippocampusV2(unittest.TestCase):
         plugin = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))
         hooks = json.loads((REPO_ROOT / "hooks.json").read_text(encoding="utf-8"))
         self.assertEqual(plugin["name"], "agy-hippocampus")
-        self.assertEqual(plugin["version"], "2.2.0")
+        self.assertEqual(plugin["version"], "2.3.0")
         self.assertIn("SessionStart", hooks["agy-hippocampus"])
         self.assertIn("PreInvocation", hooks["agy-hippocampus"])
         self.assertIn("Stop", hooks["agy-hippocampus"])
@@ -598,6 +598,191 @@ class TestAgyHippocampusV2(unittest.TestCase):
         self.assertTrue(any("Section B" in t for t in titles))
         self.assertNotIn("01-Profile/core-candidates.md", rels)
         self.assertFalse(any(r.startswith("04-Daily/") for r in rels))
+
+    def test_v23_two_tier_bookmarks_sec0_and_feedback_loop(self) -> None:
+        clean_env = dict(self.env, AGY_EMBED_MODEL_DIR=str(self.tmp / "no-model"))
+
+        # 1. Section chunking tracks exact 1-indexed line_start/line_end and sec_idx
+        (self.vault / "02-Projects" / "target-doc.md").write_text(
+            "---\ntitle: Target Doc\naliases: [tdoc]\n---\n\n# Target Doc\n\n"
+            "## Overview\nFirst section overview text for testing canonical section zero.\n\n"
+            "## Later Section\nSecond section content that must NOT be chosen as wikilink entry.\n",
+            encoding="utf-8",
+        )
+        (self.vault / "02-Projects" / "source-doc.md").write_text(
+            "---\ntitle: Source Doc\naliases: [sdoc-trigger]\n---\n\n# Source Doc\n\n"
+            "## Main\nLinks to [[02-Projects/target-doc]].\n",
+            encoding="utf-8",
+        )
+
+        sys.path.insert(0, str(SCRIPTS_DIR))
+        try:
+            import semantic_index as si
+
+            entries = si.collect_vault_entries(self.vault)
+            target_secs = sorted(
+                [e for e in entries if e["rel_path"] == "02-Projects/target-doc.md"],
+                key=lambda x: x["sec_idx"],
+            )
+            self.assertGreaterEqual(len(target_secs), 2)
+            self.assertEqual(target_secs[0]["sec_idx"], 0)
+            self.assertGreaterEqual(target_secs[0]["line_start"], 1)
+            self.assertGreaterEqual(target_secs[0]["line_end"], target_secs[0]["line_start"])
+            self.assertGreater(target_secs[1]["line_start"], target_secs[0]["line_end"])
+
+            # Seed SQLite index directly (no ONNX needed) and run _rebuild_associations
+            idx_db = self.vault / "98-Inbox" / "runtime" / "semantic_index.sqlite"
+            idx_db.parent.mkdir(parents=True, exist_ok=True)
+            with closing(sqlite3.connect(idx_db)) as db:
+                db.row_factory = sqlite3.Row
+                db.executescript(si.INDEX_SCHEMA)
+                with db:
+                    for e in entries:
+                        db.execute(
+                            """
+                            INSERT OR REPLACE INTO docs (
+                                entry_id, rel_path, kind, sec_idx, line_start, line_end,
+                                title, summary, snippet, aliases_json, tags_json, links_json,
+                                until_day, in_archive, weight, last_touched, content_hash, embedding, updated_at
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                e["entry_id"], e["rel_path"], e["kind"], e["sec_idx"],
+                                e["line_start"], e["line_end"], e["title"], e["summary"], e["snippet"],
+                                json.dumps(e["aliases"]), json.dumps(e["tags"]), json.dumps(e["links"]),
+                                e["until_day"], e["in_archive"], e["weight"], e["last_touched"],
+                                e["content_hash"], b"", 0.0,
+                            ),
+                        )
+                    edge_cnt = si._rebuild_associations(db)
+                    self.assertGreaterEqual(edge_cnt, 2)
+                    # Verify wikilink points to canonical sec_idx=0 of target-doc.md
+                    row = db.execute(
+                        "SELECT d.sec_idx, d.title FROM associations a JOIN docs d ON d.entry_id = a.dst_id "
+                        "WHERE d.rel_path = '02-Projects/target-doc.md' LIMIT 1"
+                    ).fetchone()
+                    self.assertIsNotNone(row)
+                    self.assertEqual(row["sec_idx"], 0)
+                    self.assertIn("Overview", row["title"])
+        finally:
+            sys.path.remove(str(SCRIPTS_DIR))
+
+        # 2. PreInvocation emits Tier-1 hard hit + Tier-2 directory bookmark with #Lstart-Lend
+        r1 = json.loads(
+            run_script(
+                "pre_invocation.py",
+                stdin_obj={"conversationId": "fb1", "invocationNum": 0, "isSubagent": False, "lastUserInput": "Check sdoc-trigger"},
+                env=clean_env,
+            ).stdout
+        )
+        msg1 = r1["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("Source Doc", msg1)
+        self.assertIn("Subconscious Cues", msg1)
+        self.assertIn("02-Projects/target-doc.md#L", msg1)
+
+        # Verify pending_bookmarks recorded for Stop hook settlement
+        rt1 = json.loads((self.vault / "98-Inbox" / "runtime" / "fb1.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(rt1.get("pending_bookmarks", [])), 1)
+
+        # 3. Stop hook settles opened bookmark via read_file -> positive reinforcement (hit=1)
+        tr_open = self.tmp / "tr_open.jsonl"
+        target_abs = str((self.vault / "02-Projects" / "target-doc.md").resolve())
+        tr_open.write_text(
+            json.dumps({"step_index": 1, "type": "USER_INPUT", "content": "<USER_REQUEST>Check sdoc-trigger</USER_REQUEST>"}) + "\n"
+            + json.dumps({"step_index": 2, "type": "PLANNER_RESPONSE", "tool_calls": [{"name": "read_file", "args": {"Path": target_abs}}]}) + "\n"
+            + json.dumps({"step_index": 3, "type": "PLANNER_RESPONSE", "content": "Checked target doc."}) + "\n",
+            encoding="utf-8",
+        )
+        run_script("stop_capture.py", stdin_obj={"conversationId": "fb1", "isSubagent": False, "transcriptPath": str(tr_open)}, env=clean_env)
+        rep1 = run_script("memory_tool.py", ["fb-report", "--days", "7"], env=clean_env).stdout
+        self.assertIn("Top Useful Hits", rep1)
+        self.assertIn("hit=1/1", rep1)
+
+        # 4. Three consecutive misses trigger 30-day soft cooldown -> edge stops firing
+        tr_miss = self.tmp / "tr_miss.jsonl"
+        tr_miss.write_text(
+            json.dumps({"step_index": 1, "type": "USER_INPUT", "content": "<USER_REQUEST>Check sdoc-trigger</USER_REQUEST>"}) + "\n"
+            + json.dumps({"step_index": 2, "type": "PLANNER_RESPONSE", "content": "Ignored bookmark."}) + "\n",
+            encoding="utf-8",
+        )
+        for idx in range(3):
+            cid = f"miss_{idx}"
+            r_m = json.loads(
+                run_script(
+                    "pre_invocation.py",
+                    stdin_obj={"conversationId": cid, "invocationNum": 0, "isSubagent": False, "lastUserInput": "Check sdoc-trigger"},
+                    env=clean_env,
+                ).stdout
+            )
+            self.assertIn("Subconscious Cues", r_m["injectSteps"][0]["systemMessage"]["systemMessage"])
+            run_script("stop_capture.py", stdin_obj={"conversationId": cid, "isSubagent": False, "transcriptPath": str(tr_miss)}, env=clean_env)
+
+        # 4th time: cooled down -> hard hit still fires, wikilink bookmark is suppressed
+        r_cool = json.loads(
+            run_script(
+                "pre_invocation.py",
+                stdin_obj={"conversationId": "miss_after", "invocationNum": 0, "isSubagent": False, "lastUserInput": "Check sdoc-trigger"},
+                env=clean_env,
+            ).stdout
+        )
+        msg_cool = r_cool["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("Source Doc", msg_cool)
+        self.assertNotIn("Subconscious Cues", msg_cool)
+
+        # Reset stats restores it
+        rst_out = run_script("memory_tool.py", ["fb-reset-stats"], env=clean_env).stdout
+        self.assertIn("FB_STATS_RESET: removed=1", rst_out)
+
+        # 5. Explicit rules: fb-mute-trigger, fb-mute-edge, fb-ban-query, fb-rules, fb-unmute
+        mt_out = run_script("memory_tool.py", ["fb-mute-trigger", "02-Projects/source-doc.md", "sdoc-trigger", "--reason", "too noisy"], env=clean_env).stdout
+        self.assertIn("FB_TRIGGER_ADDED", mt_out)
+        tr_id = mt_out.split("id=")[1].split()[0]
+
+        r_sup = json.loads(
+            run_script(
+                "pre_invocation.py",
+                stdin_obj={"conversationId": "sup1", "invocationNum": 0, "isSubagent": False, "lastUserInput": "Check sdoc-trigger"},
+                env=clean_env,
+            ).stdout
+        )
+        sup_msg = r_sup.get("injectSteps", [{}])[0].get("systemMessage", {}).get("systemMessage", "")
+        self.assertNotIn("Memory Flashback", sup_msg)
+        self.assertNotIn("Source Doc", sup_msg)
+
+        # Unmute restores trigger (100% reversible)
+        un_out = run_script("memory_tool.py", ["fb-unmute", tr_id], env=clean_env).stdout
+        self.assertIn("FB_RULE_REMOVED", un_out)
+        r_restored = json.loads(
+            run_script(
+                "pre_invocation.py",
+                stdin_obj={"conversationId": "sup2", "invocationNum": 0, "isSubagent": False, "lastUserInput": "Check sdoc-trigger"},
+                env=clean_env,
+            ).stdout
+        )
+        self.assertIn("Source Doc", r_restored["injectSteps"][0]["systemMessage"]["systemMessage"])
+
+        # Mute edge suppresses wikilink 1-hop without editing Markdown
+        me_out = run_script("memory_tool.py", ["fb-mute-edge", "02-Projects/source-doc.md", "02-Projects/target-doc.md"], env=clean_env).stdout
+        self.assertIn("FB_EDGE_ADDED", me_out)
+        ed_id = me_out.split("id=")[1].split()[0]
+
+        r_me = json.loads(
+            run_script(
+                "pre_invocation.py",
+                stdin_obj={"conversationId": "me1", "invocationNum": 0, "isSubagent": False, "lastUserInput": "Check sdoc-trigger"},
+                env=clean_env,
+            ).stdout
+        )
+        msg_me = r_me["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("Source Doc", msg_me)
+        self.assertNotIn("Subconscious Cues", msg_me)
+
+        # Ban query & rules listing
+        bq_out = run_script("memory_tool.py", ["fb-ban-query", "02-Projects/target-doc.md", "unrelated dinner chat"], env=clean_env).stdout
+        self.assertIn("FB_NEG_ANCHOR_ADDED", bq_out)
+        rules_out = run_script("memory_tool.py", ["fb-rules"], env=clean_env).stdout
+        self.assertIn(ed_id, rules_out)
+        self.assertIn("unrelated dinner chat", rules_out)
 
 
 if __name__ == "__main__":

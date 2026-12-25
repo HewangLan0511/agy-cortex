@@ -3,13 +3,14 @@ name: agy-hippocampus
 description: Manage a local-first, Obsidian-compatible cross-project memory vault (default ~/AgyMemory or $AGY_MEMORY_VAULT). Activate when searching past project details, recording preference candidates or decisions, consolidating sharded 98-Inbox, refreshing 00-Radar.md, running half-life decay/archival, or creating portable vault backups.
 ---
 
-# AGY Hippocampus (`agy-hippocampus` · v2.2)
+# AGY Hippocampus (`agy-hippocampus` · v2.3)
 
 ## Vault Structure (`~/AgyMemory` or `$AGY_MEMORY_VAULT`)
 - `00-Core.md`: Locked core card (hard cap <= 800 chars). Auto-loaded on `SessionStart` and `/compact`. Nightly/weekly consolidations must NEVER overwrite it; changes require explicit user approval via the observation pool.
 - `00-Radar.md`: Deterministically generated Top-5 active project radar (`memory_tool.py build-radar --top 5`). Do NOT hand-edit; projects beyond Top 5 stay safely shelved in `02-Projects/` and surface via keyword/alias flashbacks.
 - `01-Profile/preferences.md`: Detailed environment, coding habits, and aesthetic preferences (`pinned: true`).
 - `01-Profile/core-candidates.json` (+ auto-rendered `core-candidates.md`): Deterministic observation pool for core-card growth (`observing` -> `ready` after >= 2 distinct days AND >= 2 distinct sessions).
+- `01-Profile/flashback-rules.json`: Plain-text, Git-versioned, 100% reversible explicit correction rules for flashbacks (`suppress_triggers`, `mute_edges`, `negative_anchors`).
 - `02-Projects/<project>.md`: Active project notes with YAML frontmatter (`summary`, `aliases`, `keywords`, `last_touched`, `capability`, `status`, optional `until: YYYY-MM-DD`).
 - `03-Decisions/README.md`: Cross-project architectural decisions and pitfall logs (`pinned: true`, supports inline `[until:YYYY-MM-DD]`).
 - `04-Daily/YYYY-MM-DD.md`: Nightly consolidation logs.
@@ -27,9 +28,18 @@ python scripts/memory_tool.py recall "<natural-language clue>"
 python scripts/memory_tool.py rank
 
 # Optional bring-your-own-ONNX semantic index (auto-updated by build-radar; emits INDEX_WARN on errors)
-# Note: PreInvocation disables per-turn semantic fallback and pure-vector edges to avoid noisy hits.
+# PreInvocation uses two-tier recall: 0ms hard hits + 1-line directory bookmarks (#Lstart-Lend) for semantic & wikilinks.
 python scripts/memory_tool.py index-status
 python scripts/memory_tool.py index-build [--force]
+
+# 3-layer reversible flashback correction & weekly hygiene report
+python scripts/memory_tool.py fb-mute-trigger "02-Projects/foo.md" "noisy-word" --reason "false hit"
+python scripts/memory_tool.py fb-mute-edge "02-Projects/a.md" "01-Profile/b.md" --reason "mute 1-hop edge"
+python scripts/memory_tool.py fb-ban-query "02-Projects/foo.md" "unrelated user phrase" --reason "negative anchor"
+python scripts/memory_tool.py fb-rules                      # List explicit correction rules & IDs
+python scripts/memory_tool.py fb-unmute <rule_id>           # Remove any rule by ID (100% reversible)
+python scripts/memory_tool.py fb-report --days 7            # Weekly hygiene report (noisy / cooled / useful)
+python scripts/memory_tool.py fb-reset-stats                # Reset implicit cooldown stats
 
 # Deterministically rebuild Top-5 radar & verify 00-Core.md 800-char budget
 python scripts/memory_tool.py build-radar --top 5

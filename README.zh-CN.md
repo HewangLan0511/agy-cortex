@@ -1,12 +1,12 @@
-# `agy-hippocampus` · 海马体本地记忆插件（v2.2）
+# `agy-hippocampus` · 海马体本地记忆插件（v2.3）
 
 **[English](./README.md)** · 简体中文
 
-面向 **Google Antigravity** 的**零依赖、纯本地优先、原生兼容 Obsidian** 的跨项目长期记忆插件。完整模拟人类大脑海马体的正向记忆流：**无条件分片捕获 → 48h 越近越细实时工作记忆 → 防膨胀双卡（上锁底卡 + Top-5 动态雷达）→ 确定性底卡成长观察池 → 高精关键词 + 显式 `[[wikilink]]` 双链闪回 + 按需章节级离线语义检索 → 夜间语义睡眠整理**。
+面向 **Google Antigravity** 的**零依赖、纯本地优先、原生兼容 Obsidian** 的跨项目长期记忆插件。完整模拟人类大脑海马体的正向记忆流：**无条件分片捕获 → 48h 越近越细实时工作记忆 → 防膨胀双卡（上锁底卡 + Top-5 动态雷达）→ 确定性底卡成长观察池 → 两档潜意识书签闪回（精确 `#L起-止` 行号）+ 三层可逆闭环纠错 → 夜间语义睡眠整理**。
 
 ---
 
-## v2.2 核心特性
+## v2.3 核心特性
 
 - **默认零第三方依赖、零常驻 MCP Token 开销**：核心功能仅使用 Python 3.10+ 标准库（`sqlite3`、`json`、`zipfile`、`pathlib`），无需向量数据库、无需后台常驻进程、无需额外 LLM API Key，也不注册常驻 MCP 工具占用上下文。
 - **防膨胀物理双卡（`00-Core.md` + `00-Radar.md`）**：
@@ -21,10 +21,10 @@
   - **越近越细滑动窗口**：`SessionStart` 兼读 `98-Inbox/` 与 `98-Inbox/processed/`（跨过 23:00 整理不断层），重用户原话轻 AI 客套：`<2h` 高清、`2~24h` 摘要、`24~48h` 极简兜底（总预算 ≤ 700 字）。
   - **并行老窗口热同步**：`PreInvocation` 仅通过轻量 `stat` 检测 mtime 变化，只在其他窗口有新动态时增量注入一次；无变化及稳态工具循环（`invocationNum > 0`）保持 **0 注入、0 写盘**，完整保护 KV Cache。
   - **`/compact` 自愈 + 原话兜底**：检测到上下文压缩检查点后自动重锚双卡，并捞回当前会话压缩前最后 2 轮用户原话，防失忆。
-- **高精单次闪回 + 显式 `[[wikilink]]` 双链（按需自备离线 ONNX 模型）**：
-  - **第一段（0ms，默认开启）**：按 YAML `aliases` 口语外号与 `keywords` 精准单次闪回；决策标题内置泛词防撞规则（完整短语 / 连续英文双词专名 / 独特标识符 / ≥2 个实词），杜绝单个大类泛词乱触发。
-  - **第二段（<2ms，纯 SQLite）**：仅沿显式 Obsidian `[[wikilink]]` 双链最多温和带出 **1 条关联记忆**（不加载 ONNX）；v2.2 起默认关闭每轮自动语义兜底与纯向量硬连边，宁可不弹也不塞噪音。
-  - **按需章节级语义检索（`recall` / `search`）**：按 `##` / `###` 章节细切片收录 `01-Profile/` 正式档案（跳过 `core-candidates.md`）、`02-Projects/`、`99-Archive/` 与 `03-Decisions/README.md`（不收录 `04-Daily/`），结果按文件去重防长文霸榜，且 `build-radar` 遇非预期索引异常会输出 `INDEX_WARN` 告警不吞错。
+- **两档潜意识书签闪回 + 三层可逆闭环纠错（v2.3）**：
+  - **第一档（0ms 铁命中）**：按 YAML `aliases` 口语外号与 `keywords` 精准单次闪回（内置泛词防撞与单篇排斥词 `suppress_triggers`），直出精简摘要。
+  - **第二档（仅递 1 行目录书签，绝不塞正文）**：可选自备离线 ONNX 章节级语义联想（前置闲聊过滤 + 校准 `cos/file_margin/lift` 门控）与纯 SQLite（<2ms）显式 `[[wikilink]]` 1-hop 邻居（严格按 `sec_idx=0` 锁定目标篇首，绝不跳歪到文章中间），统一降级为**极简 1 行书签（标题 + 梗概 + 精确 `#L起-止` 行号）**，由主脑自行决定是否 `read_file` 细读。
+  - **三层闭环纠错**：① **隐式负反馈**——`Stop` Hook 扫描本轮 `read_file`/`memory_tool.py` 访问记录自动结算，细读则强化清零连败，连续 3 次被无视触发 30 天温柔冷却；② **显式可逆规则**——纯文本存于 `01-Profile/flashback-rules.json`（支持 `fb-mute-trigger` / `fb-mute-edge` / `fb-ban-query` / `fb-unmute`，Git 可追踪、零二进制、100% 可逆）；③ **每周除草体检**——`fb-report` 汇总高频误触、自动冷却与高价值命中排行。
   - **限时 `until` 自动退场**：笔记 YAML 加 `until: YYYY-MM-DD` 或决策条目末尾加 `[until:YYYY-MM-DD]`，到期次日自动退出雷达与闪回（原文永不删除）。
 - **子代理 / Swarm 隔离 + 严格 Fail-Open**：只读 SQLite protobuf 探针自动跳过后台子代理与 Swarm Worker；所有状态写入采用同目录临时文件 `os.replace` 原子替换，异常静默返回 `{}` 绝不阻塞正常对话。
 - **禁止擅自冷归档**：`decay` 默认仅做 dry-run 报告，未经用户确认绝不擅自把活跃项目移入 `99-Archive/`。
@@ -95,7 +95,8 @@ python scripts/install.py --uninstall
 ├── 01-Profile/
 │   ├── preferences.md                 # 详细环境与开发习惯（默认 pinned 免衰减）
 │   ├── core-candidates.json           # 底卡成长观察池权威账本
-│   └── core-candidates.md             # 脚本自动渲染的可读观察本
+│   ├── core-candidates.md             # 脚本自动渲染的可读观察本
+│   └── flashback-rules.json           # 纯文本可逆显式闪回纠错规则
 ├── 02-Projects/                       # 活跃项目档案（含 summary 与口语 aliases）
 ├── 03-Decisions/
 │   └── README.md                      # 跨项目决策与避坑备忘（默认 pinned 免衰减）
@@ -127,6 +128,13 @@ python scripts/memory_tool.py search "关键词或自然语言"        # 混合�
 python scripts/memory_tool.py recall "模糊自然语言线索"        # 语义回想 + 1-hop 联想关联
 python scripts/memory_tool.py index-build [--force]          # 构建/增量刷新可选离线 ONNX 语义索引
 python scripts/memory_tool.py index-status                   # 查看可选模型与索引缓存状态
+python scripts/memory_tool.py fb-mute-trigger <路径> <词>    # 屏蔽某篇笔记的误触词
+python scripts/memory_tool.py fb-mute-edge <源> <目标>       # 单边静音双链 1-hop 联想（不改正文）
+python scripts/memory_tool.py fb-ban-query <路径> "<原句>"   # 添加语义排雷负锚点
+python scripts/memory_tool.py fb-rules                       # 查看全部显式闪回纠错规则与 ID
+python scripts/memory_tool.py fb-unmute <rule_id>            # 一键撤销屏蔽规则（100% 可逆）
+python scripts/memory_tool.py fb-report --days 7             # 每周闪回除草体检报告
+python scripts/memory_tool.py fb-reset-stats                 # 重置隐式冷却与统计
 python scripts/memory_tool.py rank                          # 查看全库有效热度排行
 python scripts/memory_tool.py touch "99-Archive/foo.md"     # 刷新热度（冷归档唤醒 2 次自动复活）
 python scripts/memory_tool.py decay                         # 预览半衰期衰减候选（默认 dry-run）

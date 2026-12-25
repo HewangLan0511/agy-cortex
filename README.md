@@ -2,11 +2,11 @@
 
 English · **[简体中文](./README.zh-CN.md)**
 
-A **zero-dependency, local-first, Obsidian-compatible long-term memory plugin (v2.2)** for **Google Antigravity**, modeled after human memory consolidation: *Forward Session Capture -> Progressive 48h Working Memory -> Anti-Bloat Dual Cards (Locked Core + Top-5 Radar) -> Deterministic Core-Card Growth -> High-Precision Keyword/Alias Flashback + Explicit `[[wikilink]]` 1-Hop + On-Demand Section-Chunked Semantic Recall -> Nightly Sleep Consolidation*.
+A **zero-dependency, local-first, Obsidian-compatible long-term memory plugin (v2.3)** for **Google Antigravity**, modeled after human memory consolidation: *Forward Session Capture -> Progressive 48h Working Memory -> Anti-Bloat Dual Cards (Locked Core + Top-5 Radar) -> Deterministic Core-Card Growth -> Two-Tier Subconscious Bookmark Flashbacks (`#Lstart-Lend`) + 3-Layer Closed-Loop Correction -> Nightly Sleep Consolidation*.
 
 ---
 
-## Why `agy-hippocampus` v2.2?
+## Why `agy-hippocampus` v2.3?
 
 - **Zero External Dependencies by Default & Zero Persistent MCP Overhead**: Core features use pure Python 3.10+ standard library (`sqlite3`, `json`, `zipfile`, `pathlib`). No vector DB, no background daemon, no external LLM API keys, and zero permanent MCP tool token bloat.
 - **Anti-Bloat Dual-Card Surface Memory (`00-Core.md` + `00-Radar.md`)**:
@@ -21,10 +21,10 @@ A **zero-dependency, local-first, Obsidian-compatible long-term memory plugin (v
   - **Progressive Temporal Resolution**: `SessionStart` loads the last 48h of other windows' activity (seamless across nightly `98-Inbox/processed/` rotation) — `< 2h` detailed (user-centric), `2–24h` compact one-liner, `24–48h` brief fallback within a 700-char budget.
   - **Parallel-Window Live Delta Sync**: `PreInvocation` uses a lightweight stat-only mtime check to incrementally sync new turns from other open windows with **0 injection / 0 disk writes** when nothing changed or during steady-state tool loops (`invocationNum > 0`).
   - **`/compact` Self-Healing + Self-Turn Recovery**: Automatically detects context compaction checkpoints, re-anchors `00-Core.md` + `00-Radar.md`, and recovers the current session's last 2 user turns.
-- **High-Precision Single-Shot Flashback & Explicit `[[wikilink]]` Graph (On-Demand BYOM ONNX)**:
-  - **Stage 1 (0ms, always on)**: High-precision keyword & colloquial `aliases` matching from YAML frontmatter, with generic single-word guards on decision titles (full phrase, adjacent English bigram, distinctive identifier, or >= 2 meaningful terms).
-  - **Stage 2 (<2ms, pure SQLite)**: Follows ONLY explicit Obsidian `[[wikilinks]]` to surface at most **1 related memory** without loading ONNX. Per-turn automatic semantic fallback and pure-vector edges are disabled (v2.2) to eliminate noisy low-confidence recalls.
-  - **On-Demand Section-Chunked Semantic Recall**: `memory_tool.py recall` / `search` indexes `01-Profile/` (excluding `core-candidates.md`), `02-Projects/`, `99-Archive/`, and `03-Decisions/README.md` by `##` / `###` section chunks (excluding `04-Daily/`), with per-file result deduplication (`max_per_file=2`) and explicit `INDEX_WARN` alerts if `build-radar` index refresh hits an unexpected error.
+- **Two-Tier Subconscious Bookmark Flashback & 3-Layer Reversible Feedback Loop (v2.3)**:
+  - **Tier 1 (0ms, Hard Hits)**: High-precision keyword & colloquial `aliases` matching from YAML frontmatter (with generic single-word guards and per-note `suppress_triggers`), injecting concise snippets.
+  - **Tier 2 (Directory Bookmarks Only — Never Dumps Body Text)**: Optional BYOM offline section-level semantic matches (chitchat-filtered, calibrated cosine/margin/lift gates) and pure-SQLite (<2ms) explicit `[[wikilink]]` 1-hop neighbors (canonical `sec_idx=0` so wikilinks never jump to random middle sections) are injected strictly as **1-line bookmarks with exact `#Lstart-Lend` line ranges**. The main model decides whether to call `read_file` or ignore.
+  - **3-Layer Closed-Loop Correction**: (1) **Implicit feedback** — `Stop` hook scans `read_file`/`memory_tool.py` tool calls to reinforce opened bookmarks and apply a gentle 30-day cooldown after 3 consecutive misses; (2) **Explicit reversible rules** stored in plain-text `01-Profile/flashback-rules.json` (`fb-mute-trigger`, `fb-mute-edge`, `fb-ban-query`, `fb-unmute`); (3) **Weekly hygiene report** via `fb-report`.
   - **Temporary `until` Expiry**: Add `until: YYYY-MM-DD` to note frontmatter or `[until:YYYY-MM-DD]` to decision bullets so time-boxed items automatically retire from radar and flashbacks after that date (files are never deleted).
 - **Subagent & Swarm Isolation + Strict Fail-Open**: Read-only SQLite protobuf probe skips background subagents / Swarm workers across all three hooks; atomic `os.replace` writes and top-level fail-open guards ensure normal chats are never blocked.
 - **No Unconfirmed Cold Archival**: `decay` defaults to dry-run and explicitly guards against moving active projects to `99-Archive/` without user approval.
@@ -95,7 +95,8 @@ python scripts/install.py --uninstall
 ├── 01-Profile/
 │   ├── preferences.md                 # Detailed environment & coding habits (pinned)
 │   ├── core-candidates.json           # Source of truth for core-card growth accounting
-│   └── core-candidates.md             # Auto-rendered human-readable observation pool
+│   ├── core-candidates.md             # Auto-rendered human-readable observation pool
+│   └── flashback-rules.json           # Plain-text, reversible flashback correction rules
 ├── 02-Projects/                       # Active project notes (with summary & colloquial aliases)
 ├── 03-Decisions/
 │   └── README.md                      # Cross-project architectural decisions & pitfalls (pinned)
@@ -127,6 +128,13 @@ python scripts/memory_tool.py search "keyword or phrase"    # Hybrid keyword + o
 python scripts/memory_tool.py recall "fuzzy clue"           # Semantic recall + 1-hop associations
 python scripts/memory_tool.py index-build [--force]         # Build/refresh optional local ONNX semantic index
 python scripts/memory_tool.py index-status                  # Check optional model & index cache status
+python scripts/memory_tool.py fb-mute-trigger <rel> <word>  # Suppress a noisy trigger for one note
+python scripts/memory_tool.py fb-mute-edge <src> <dst>      # Mute a 1-hop wikilink edge without editing MD
+python scripts/memory_tool.py fb-ban-query <rel> "<phrase>" # Add a semantic negative anchor for a note
+python scripts/memory_tool.py fb-rules                      # List explicit flashback correction rules
+python scripts/memory_tool.py fb-unmute <rule_id>           # Undo any correction rule by ID
+python scripts/memory_tool.py fb-report --days 7            # Weekly flashback hygiene report
+python scripts/memory_tool.py fb-reset-stats                # Reset implicit cooldown stats
 python scripts/memory_tool.py rank                          # Show effective heat table
 python scripts/memory_tool.py touch "99-Archive/foo.md"     # Refresh recency (2x auto-revives)
 python scripts/memory_tool.py decay                         # Dry-run half-life decay check
