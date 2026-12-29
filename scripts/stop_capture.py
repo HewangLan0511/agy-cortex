@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
-"""Stop hook (v2.3):
+"""Stop hook (v2.4):
 - Skips background subagents / Swarm workers so inbox stays clean.
 - Incrementally captures denoised conversation snippets into per-conversation sharded
   98-Inbox/YYYY-MM-DD/<convId8>.jsonl (eliminates concurrent multi-window write races).
 - Settles implicit feedback for Tier-2 subconscious bookmarks shown in this turn:
   inspects new tool_calls (`read_file`, `memory_tool.py`) to mark each pending bookmark
   as opened (positive reinforcement) or ignored (soft cooldown after 3 consecutive misses).
+- Deterministic disposable-artifacts sentinel (zero extra processes): inspects current
+  session's `scratch/_disposable/` (never follows symlinks/junctions), always clears
+  stale signatures when missing/empty, and reminds once per unique file set on clean
+  stop (`NO_TOOL_CALL` and `not continuationActive`) to recycle via OS Trash/Recycle Bin.
+  Opt out via `AGY_DISPOSABLE_SENTINEL=0`.
 - Uses per-conversation sharded runtime JSON with atomic writes (single-writer safe).
 """
 
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -99,6 +106,117 @@ def clean_model_text(raw: str) -> str:
     return text
 
 
+def _sentinel_enabled() -> bool:
+    raw = str(os.environ.get("AGY_DISPOSABLE_SENTINEL", "1")).strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
+def _is_link_or_junction(path: Path) -> bool:
+    """Detect symlinks and Windows NTFS junctions without following them."""
+    try:
+        if path.is_symlink():
+            return True
+        isjunction = getattr(os.path, "isjunction", None)
+        if callable(isjunction) and isjunction(str(path)):
+            return True
+    except Exception:
+        return True
+    return False
+
+
+def _scan_disposable_dir(disposable_dir: Path) -> tuple[list[str], str]:
+    """Scan scratch/_disposable/ safely (never traverses symlinks/junctions; skips dot-hidden).
+    Returns (sorted_rel_paths, sha1_sig_12). Empty list & '' when absent or empty.
+    """
+    if not disposable_dir.exists() or _is_link_or_junction(disposable_dir) or not disposable_dir.is_dir():
+        return [], ""
+
+    records: list[tuple[str, int, int]] = []
+    root_str = str(disposable_dir)
+    for cur_root, dirnames, filenames in os.walk(root_str, topdown=True, followlinks=False):
+        cur_path = Path(cur_root)
+        safe_dirs = []
+        for d in sorted(dirnames):
+            if d.startswith("."):
+                continue
+            dp = cur_path / d
+            if _is_link_or_junction(dp):
+                continue
+            safe_dirs.append(d)
+        dirnames[:] = safe_dirs
+
+        for fn in sorted(filenames):
+            if fn.startswith("."):
+                continue
+            fp = cur_path / fn
+            if _is_link_or_junction(fp):
+                continue
+            try:
+                st = os.lstat(str(fp))
+            except Exception:
+                continue
+            rel = fp.relative_to(disposable_dir).as_posix()
+            records.append((rel, int(st.st_size), int(st.st_mtime_ns)))
+
+    if not records:
+        return [], ""
+
+    records.sort(key=lambda r: r[0])
+    h = hashlib.sha1()
+    for rel, size, mtime_ns in records:
+        h.update(f"{rel}|{size}|{mtime_ns}\n".encode("utf-8", errors="replace"))
+    return [r[0] for r in records], h.hexdigest()[:12]
+
+
+def _evaluate_disposable_sentinel(
+    event: dict[str, Any], runtime: dict[str, Any]
+) -> tuple[dict[str, Any], bool]:
+    """Inspect scratch/_disposable/ and maintain per-conversation reminder signature.
+    Returns (stop_hook_response, runtime_modified). Strict fail-open.
+    """
+    try:
+        if not _sentinel_enabled():
+            return {}, False
+        artifact_dir = str(event.get("artifactDirectoryPath") or "").strip()
+        if not artifact_dir:
+            return {}, False
+        disposable_dir = Path(artifact_dir) / "scratch" / "_disposable"
+        rel_files, sig = _scan_disposable_dir(disposable_dir)
+
+        # Always clear stale signature whenever the folder is absent or empty
+        if not rel_files:
+            if "disposable_reminded_sig" in runtime:
+                runtime.pop("disposable_reminded_sig", None)
+                return {}, True
+            return {}, False
+
+        # Only remind on a clean normal stop, never during continuation or abnormal exit
+        term_reason = str(event.get("terminationReason") or "").strip()
+        continuation_active = bool(event.get("continuationActive"))
+        if term_reason != "NO_TOOL_CALL" or continuation_active:
+            return {}, False
+
+        last_sig = str(runtime.get("disposable_reminded_sig") or "")
+        if sig == last_sig:
+            return {}, False
+
+        runtime["disposable_reminded_sig"] = sig
+        sample = ", ".join(rel_files[:4])
+        if len(rel_files) > 4:
+            sample += f" (+{len(rel_files) - 4} more)"
+        reason = (
+            f"[AGY Disposable Sentinel] {len(rel_files)} leftover file(s) detected in "
+            f"`scratch/_disposable/` ({sample}). If verification is complete and these files "
+            f"are no longer needed for user review, move them reversibly to the OS Trash / "
+            f"Recycle Bin before finishing (if moving to Trash fails, keep the originals and "
+            f"report it — never fall back to hard delete). If intentionally retained for user "
+            f"inspection, state so briefly and finish."
+        )
+        return {"decision": "continue", "reason": reason}, True
+    except Exception:
+        return {}, False
+
+
 def main() -> None:
     try:
         event = read_stdin_event()
@@ -127,8 +245,13 @@ def main() -> None:
             return
 
         runtime = read_runtime(conv_id)
+        if not isinstance(runtime, dict):
+            runtime = {}
         if "stop_last_step" in runtime:
-            last_step = int(runtime["stop_last_step"])
+            try:
+                last_step = int(runtime["stop_last_step"])
+            except Exception:
+                last_step = load_legacy_cursor(conv_id)
         else:
             last_step = load_legacy_cursor(conv_id)
 
@@ -228,10 +351,15 @@ def main() -> None:
             runtime["stop_last_step"] = max_step
             runtime_dirty = True
 
+        # Evaluate scratch/_disposable/ sentinel AFTER inbox capture & cursor advance
+        stop_response, sentinel_dirty = _evaluate_disposable_sentinel(event, runtime)
+        if sentinel_dirty:
+            runtime_dirty = True
+
         if runtime_dirty:
             write_runtime(conv_id, runtime)
 
-        emit_json({})
+        emit_json(stop_response)
     except Exception:
         # Strict Fail-Open
         emit_json({})

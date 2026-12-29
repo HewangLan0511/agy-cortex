@@ -1,0 +1,95 @@
+# Rule Self-Audit & De-Bloat Contract (On-Demand · 0 Persistent Tokens)
+
+> **When to read**: Load on demand during weekly review automation, after major model upgrades, or when the user explicitly requests a rule audit. Never inject this full contract into always-on prompts.
+>
+> **Guiding principle**: *Memory stores what no model can guess; guardrails prevent mistakes you cannot afford; self-audit retires constraints you no longer need.*
+
+---
+
+## 1. Purpose & Authority Boundary
+
+Periodically identify rules that needlessly constrain stronger models, waste turns, or contradict each other, while strictly protecting safety guardrails and explicit user contracts.
+
+- **Advisory only**: The auditor may diagnose and propose changes, but must **never** autonomously edit, disable, or downgrade any rule or hook.
+- **Physical read-only enforcement**: Scheduled audit automations should grant only `read_file` access to global rules (`GEMINI.md`) and `references/rule-self-audit.md` — never `write_file`, `edit_file`, or arbitrary shell access to rule directories.
+
+---
+
+## 2. Three Orthogonal Protection Locks
+
+Classify every rule clause by mutability, completely orthogonal to loading tier (`Tier 0 / 1 / 2`):
+
+| Lock | Scope | Examples | Audit Permission |
+| :--- | :--- | :--- | :--- |
+| **`LOCK`** | Safety boundaries & irreversible-loss protection | Privacy isolation, no hard delete, formal deliverable protection, no unauthorized rule edits | **Audit gaps and conflicts only. Never propose deleting or weakening.** |
+| **`PACT`** | Explicit user contracts & preferences | Output style, directory conventions (`scratch/_disposable/`), collaboration & approval boundaries | May suggest equivalent wording compression. **Never alter intent.** |
+| **`FLEX`** | Temporary workflow crutches for model limits or efficiency | Fixed step sequences, mandatory pre-checks, verbose skill descriptions, micro-optimizations | **Eligible for delete, relax, or merge proposals.** |
+
+### Three Anti-Accidental-Deletion Invariants
+1. **Untagged defaults to protected**: Never infer a missing tag as `FLEX`.
+2. **Safety overrides mistagging**: Any clause governing privacy, permissions, irreversible operations, or formal deliverables is treated as `LOCK` even if tagged `FLEX`.
+3. **Zero triggers ≠ useless (Fire-Hydrant Rule)**: A rule that never fired in 30 days proves only low sample count, never redundancy. Only the user may downgrade a lock tier.
+
+---
+
+## 3. Trigger Cadence & Audit Scope
+
+- **Cadence**: Piggyback on the existing weekly review automation (inspect the past 7 days of execution logs, looking back up to 30 days when needed), plus on-demand runs after major model upgrades, major rule overhauls, or explicit user requests. Stay silent when no evidenced issue exists.
+- **Scope**: Tier 0 always-on rules (`GEMINI.md`), Tier 1 active skill `description` lines, and overlap between text rules and deterministic hooks (e.g., `scratch/_disposable/` sentinel).
+
+---
+
+## 4. Diagnostic Signals & Evidence Bar
+
+| Signal | Valid Verifiable Evidence | Invalid Grounds (Forbidden) |
+| :--- | :--- | :--- |
+| **Forced detour** | A rule required an extra call/step whose output was unused, and omitting it yields an equivalent result | Task merely felt slow |
+| **Rule conflict** | One task hit mutually exclusive clauses, causing backtracking, repeated confirmations, or wrong aborts | Two clauses merely read differently |
+| **Duplicate guard** | A deterministic hook's observed behavior covers the same condition including failure/edge branches | A similarly named hook merely exists |
+| **Over-constraint** | Similar tasks repeatedly hit friction from a rigid flow where a shorter verified path exists | Model claims "I already know how to do this now" |
+| **User correction** | User explicitly flagged a fixed step as redundant or obstructive | User occasionally asked to go faster |
+
+### Minimum Prescription Bar (at least ONE required)
+1. **Two independent tasks** exhibited the same attributable failure/friction.
+2. **One explicit user correction** clearly linked to a specific clause and behavior.
+3. **One reproducible A/B verification** on a real task showing equivalent or better outcome without the constraint.
+
+*Zero hits, model self-assessment, a model version bump alone, or clause length alone never justify a deletion proposal. Model upgrades only trigger re-inspection.*
+
+---
+
+## 5. Cross-Model Blind Review (Optional, Major Upgrades Only)
+
+To break self-review blind spots on major model generations or large cleanups, you may send a **whitelist-abstracted rule skeleton** to an independent second model:
+
+- **Keep**: obligation strength, priority, lock tag (`LOCK`/`PACT`/`FLEX`), trigger conditions, exceptions, reversibility, and rule-to-rule / rule-to-hook dependencies:
+  ```yaml
+  R01: {lock: FLEX, when: SIMPLE_TASK, require: MINIMIZE_CALLS}
+  R02: {lock: FLEX, when: ALL_TASKS, require: FULL_PRECHECK}
+  H01: {when: CLEAN_STOP_NONEMPTY_DISPOSABLE, action: REMIND_RECYCLE}
+  ```
+- **Strip completely**: user names, identities, real file paths, repo/project names, raw transcripts, personal memory, credentials, and identifying business facts. If a clause cannot be safely abstracted, keep it local and do not export it.
+- **No leading conclusions**: Ask the second model independently for conflicts and minimal counterexamples, then verify every claim against local execution logs.
+
+---
+
+## 6. Prescription Format & Rollback
+
+Emit **at most 3 prescriptions** per cycle, ranked by real impact (0 is a healthy outcome):
+
+> **`<Rule ID & Lock>` | `<Original text>` | `<Log evidence & impact>` | `<Action: Delete / Relax / Merge>` | `<Proposed replacement>` | `<Risk & retained safeguard>`**
+
+Apply changes only after item-by-item user approval. Always create a backup / Git snapshot before editing, verify retained safeguards afterward, and keep rollback trivial.
+
+---
+
+## 7. Explicit Anti-Bureaucracy Non-Goals
+
+To avoid replacing prompt bloat with an audit bureaucracy, intentionally **do NOT build**:
+- Rule health composite scores
+- Per-rule real-time hit counters
+- Fixed weekly cross-model blind audits
+- Separate "audit suspicion backlog" databases
+- Mandatory weekly optimization quotas (which incentivize fabricated findings)
+
+This audit contract itself is subject to simplification and retirement.

@@ -2,11 +2,15 @@
 
 English · **[简体中文](./README.zh-CN.md)**
 
-A **zero-dependency, local-first, Obsidian-compatible long-term memory plugin (v2.3)** for **Google Antigravity**, modeled after human memory consolidation: *Forward Session Capture -> Progressive 48h Working Memory -> Anti-Bloat Dual Cards (Locked Core + Top-5 Radar) -> Deterministic Core-Card Growth -> Two-Tier Subconscious Bookmark Flashbacks (`#Lstart-Lend`) + 3-Layer Closed-Loop Correction -> Nightly Sleep Consolidation*.
+A **zero-dependency, local-first, Obsidian-compatible long-term memory & lightweight agent governance hub (v2.4)** for **Google Antigravity**, built around one core principle:
+
+> *Memory stores what no model can guess; guardrails prevent mistakes you cannot afford; self-audit retires constraints you no longer need.*
+
+It unifies human-inspired memory consolidation (*Forward Session Capture -> Progressive 48h Working Memory -> Anti-Bloat Dual Cards -> Core-Card Growth Pool -> Two-Tier Bookmark Flashbacks + 3-Layer Feedback Loop -> Private-Truth-First Sleep Consolidation*) with **zero-extra-process disposable-artifact guardrails**, **Tier 0/1/2 skill layering templates**, and **physically read-only `LOCK / PACT / FLEX` rule self-audit**.
 
 ---
 
-## Why `agy-hippocampus` v2.3?
+## Why `agy-hippocampus` v2.4?
 
 - **Zero External Dependencies by Default & Zero Persistent MCP Overhead**: Core features use pure Python 3.10+ standard library (`sqlite3`, `json`, `zipfile`, `pathlib`). No vector DB, no background daemon, no external LLM API keys, and zero permanent MCP tool token bloat.
 - **Anti-Bloat Dual-Card Surface Memory (`00-Core.md` + `00-Radar.md`)**:
@@ -28,6 +32,11 @@ A **zero-dependency, local-first, Obsidian-compatible long-term memory plugin (v
   - **Temporary `until` Expiry**: Add `until: YYYY-MM-DD` to note frontmatter or `[until:YYYY-MM-DD]` to decision bullets so time-boxed items automatically retire from radar and flashbacks after that date (files are never deleted).
 - **Subagent & Swarm Isolation + Strict Fail-Open**: Read-only SQLite protobuf probe skips background subagents / Swarm workers across all three hooks; atomic `os.replace` writes and top-level fail-open guards ensure normal chats are never blocked.
 - **No Unconfirmed Cold Archival**: `decay` defaults to dry-run and explicitly guards against moving active projects to `99-Archive/` without user approval.
+- **Unified Lightweight Governance Hub (New in v2.4 — Zero Extra Processes, Zero Persistent Token Tax)**:
+  - **Deterministic `scratch/_disposable/` Sentinel**: Reuses the existing `Stop` hook process (zero extra process spawns) after inbox capture and cursor advance. Safely scans `<artifactDirectoryPath>/scratch/_disposable/` (never traverses symlinks or Windows NTFS junctions; always clears stale signatures when empty/missing), and emits a single gentle reminder per unique file set on clean stop (`NO_TOOL_CALL`, `not continuationActive`) to move throwaway previews/probes to the OS Trash / Recycle Bin. Never auto-deletes; opt out via `AGY_DISPOSABLE_SENTINEL=0`.
+  - **On-Demand `LOCK / PACT / FLEX` Rule Self-Audit (`references/rule-self-audit.md`)**: Loaded only during weekly review or major model upgrades (0 always-on tokens). Separates rules by orthogonal protection locks (`LOCK` safety boundaries never weakened, `PACT` user contracts never altered in intent, only `FLEX` workflow crutches eligible for deletion/relaxation), enforces a strict **zero-trigger ≠ useless** ("fire-hydrant") rule and objective log-evidence bar, supports whitelist-abstracted cross-model blind review, caps output at <= 3 prescriptions, and ships a least-privilege **physically read-only** automation template (`templates/weekly-audit-sidecar.example.json`).
+  - **Tier 0 / Tier 1 / Tier 2 Hybrid Skill Layering Templates (`templates/`)**: Decouples universal governance (`GEMINI.tier0.example.md`: silent 5-question check, `scratch/_disposable/`, approval boundary) from active high-miss-cost tool skills (Tier 1, compact 25–45 char descriptions) and zero-token cold-shelf playbooks (`skills-index.example.md`), keeping autonomous tool discovery sharp without prompt bloat.
+  - **Private-Truth-First Consolidation**: Nightly consolidation explicitly focuses on local ground truth no model can infer (environment quirks, tool failure modes, personal boundaries & corrections) rather than hoarding generic coding advice that stronger models already internalize.
 
 ---
 
@@ -146,14 +155,25 @@ python scripts/memory_tool.py pack-backup                   # Create zip backup 
 
 ---
 
+## Governance Templates & On-Demand Audit (`templates/` & `references/`)
+
+After running `python scripts/install.py`, both `references/` and `templates/` are copied into `~/.gemini/config/plugins/agy-hippocampus/`:
+
+- `references/rule-self-audit.md` — On-demand weekly/upgrade rule self-audit specification (`LOCK / PACT / FLEX` locks, objective evidence bar, whitelist-abstracted blind review, 5 explicit anti-bureaucracy non-goals).
+- `templates/GEMINI.tier0.example.md` — De-personalized Tier 0 always-on governance baseline ready to adapt into `~/.gemini/config/GEMINI.md`.
+- `templates/skills-index.example.md` — Tier 2 cold-shelf catalog template (keep outside auto-scanned roots, e.g. `~/.agents/skills-vault/skills-index.md`).
+- `templates/weekly-audit-sidecar.example.json` — Least-privilege weekly automation config granting only `read_file` to `GEMINI.md` and `references/rule-self-audit.md` (physically blocking unauthorized rule edits).
+
+---
+
 ## Recommended Antigravity Automations
 
-Create two scheduled tasks in Antigravity's **Automations** panel:
+Create two scheduled tasks in Antigravity's **Automations** panel (or adapt `templates/weekly-audit-sidecar.example.json`):
 
 1. **Nightly Sleep Consolidation (Daily 23:00)**
-   > Activate the `agy-hippocampus` skill: run `memory_tool.py inbox-dump`, consolidate updates by semantic topic into `01-Profile/`, `02-Projects/` (with `summary` & `aliases`), and `03-Decisions/` without modifying `00-Core.md`. Log any recurring user habits via `candidate-record`, run `candidate-gc` and `build-radar --top 5`, write `04-Daily/YYYY-MM-DD.md`, then run `inbox-clear`, `commit`, and `pack-backup`.
-2. **Weekly Review & Decay Dry-Run (Sunday 23:30)**
-   > Activate the `agy-hippocampus` skill: run `memory_tool.py decay` (dry-run only — never auto-archive unconfirmed active projects), run `candidate-gc`, `build-radar --top 5`, `core-check`, and `commit`.
+   > Activate the `agy-hippocampus` skill: run `memory_tool.py inbox-dump`, consolidate **local private ground truth** (environment/tool quirks, personal preferences, corrections, and project progress — skip generic coding platitudes) by semantic topic into `01-Profile/`, `02-Projects/` (with `summary` & `aliases`), and `03-Decisions/` without modifying `00-Core.md`. Log recurring user habits via `candidate-record`, run `candidate-gc` and `build-radar --top 5`, write `04-Daily/YYYY-MM-DD.md`, then run `inbox-clear`, `commit`, and `pack-backup`.
+2. **Weekly Review, Flashback Hygiene & Read-Only Rule Self-Audit (Sunday 23:30)**
+   > Activate the `agy-hippocampus` skill: run `memory_tool.py decay` (dry-run only — never auto-archive unconfirmed active projects), `candidate-gc`, `candidate-list --status ready`, and `fb-report --days 7`. Read `references/rule-self-audit.md` and `GEMINI.md` under read-only permission to audit `FLEX` rules against objective evidence (stay silent if none; emit <= 3 prescriptions in the weekly report; never edit rules directly). Finish with `build-radar --top 5`, `core-check`, and `commit`.
 
 ---
 

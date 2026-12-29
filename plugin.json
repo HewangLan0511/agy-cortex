@@ -1,8 +1,8 @@
 {
   "name": "agy-hippocampus",
   "displayName": "AGY Hippocampus",
-  "version": "2.3.0",
-  "description": "Zero-dependency, local-first Obsidian memory plugin (v2.3) for Google Antigravity: anti-bloat dual cards (locked 00-Core + auto Top-5 00-Radar), deterministic core-growth observation pool, 48h live cross-session working memory, two-tier subconscious bookmark flashbacks with exact #Lstart-Lend ranges, canonical sec_idx=0 [[wikilink]] 1-hop, 3-layer reversible feedback & auto-cooldown loop, temporary `until` expiry, /compact self-healing, and subagent isolation.",
+  "version": "2.4.0",
+  "description": "Zero-dependency, local-first Obsidian memory & agent governance hub (v2.4) for Google Antigravity: anti-bloat dual cards (locked 00-Core + Top-5 00-Radar), deterministic core-growth pool, 48h live working memory, two-tier bookmark flashbacks (#Lstart-Lend) + 3-layer feedback loop, zero-extra-process scratch/_disposable sentinel, Tier 0/1/2 skill layering templates, and physically read-only LOCK/PACT/FLEX rule self-audit.",
   "suggestedPrompts": [
     "Search my cross-project memory for previous architectural decisions",
     "Record a new preference candidate in the observation pool",

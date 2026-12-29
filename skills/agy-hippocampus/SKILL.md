@@ -3,7 +3,7 @@ name: agy-hippocampus
 description: Manage a local-first, Obsidian-compatible cross-project memory vault (default ~/AgyMemory or $AGY_MEMORY_VAULT). Activate when searching past project details, recording preference candidates or decisions, consolidating sharded 98-Inbox, refreshing 00-Radar.md, running half-life decay/archival, or creating portable vault backups.
 ---
 
-# AGY Hippocampus (`agy-hippocampus` · v2.3)
+# AGY Hippocampus (`agy-hippocampus` · v2.4)
 
 ## Vault Structure (`~/AgyMemory` or `$AGY_MEMORY_VAULT`)
 - `00-Core.md`: Locked core card (hard cap <= 800 chars). Auto-loaded on `SessionStart` and `/compact`. Nightly/weekly consolidations must NEVER overwrite it; changes require explicit user approval via the observation pool.
@@ -73,3 +73,4 @@ python scripts/memory_tool.py pack-backup
 - **Zero-nagging confirmation**: Surface at most 2 `ready` candidates on matching topics or non-urgent chat; if the user ignores them, immediately run `candidate-decide --decision snooze` (7-day quiet period).
 - **No unconfirmed cold archival**: Weekly review runs `memory_tool.py decay` (dry-run) to report stale candidates; never auto-move active projects to `99-Archive/` without user approval.
 - **Never hard-delete**: All demotions go to `99-Archive/` with a Git snapshot.
+- **Disposable artifacts sentinel & read-only rule self-audit (v2.4)**: Put one-off verification screenshots, render previews, and probe scripts in `<artifactDirectoryPath>/scratch/_disposable/` so the shared `Stop` hook reminds once on clean stop to move them to OS Trash / Recycle Bin (disable with `AGY_DISPOSABLE_SENTINEL=0`). During weekly reviews or after major model upgrades, load `references/rule-self-audit.md` on demand (never in always-on prompts) to propose <= 3 evidenced `FLEX`-only rule simplifications without ever auto-editing rules; starter configs live in `templates/`.

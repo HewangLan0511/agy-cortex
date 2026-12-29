@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automated end-to-end test suite for agy-hippocampus v2.3 (stdlib unittest only)."""
+"""Automated end-to-end test suite for agy-hippocampus v2.4 (stdlib unittest only)."""
 
 from __future__ import annotations
 
@@ -55,10 +55,18 @@ class TestAgyHippocampusV2(unittest.TestCase):
         plugin = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))
         hooks = json.loads((REPO_ROOT / "hooks.json").read_text(encoding="utf-8"))
         self.assertEqual(plugin["name"], "agy-hippocampus")
-        self.assertEqual(plugin["version"], "2.3.0")
+        self.assertEqual(plugin["version"], "2.4.0")
         self.assertIn("SessionStart", hooks["agy-hippocampus"])
         self.assertIn("PreInvocation", hooks["agy-hippocampus"])
         self.assertIn("Stop", hooks["agy-hippocampus"])
+        self.assertTrue((REPO_ROOT / "references" / "rule-self-audit.md").is_file())
+        self.assertTrue((REPO_ROOT / "templates" / "GEMINI.tier0.example.md").is_file())
+        self.assertTrue((REPO_ROOT / "templates" / "skills-index.example.md").is_file())
+        weekly = json.loads((REPO_ROOT / "templates" / "weekly-audit-sidecar.example.json").read_text(encoding="utf-8"))
+        grants = weekly["agent_permissions"]["access_grants"]
+        self.assertTrue(any("read_file" in g and "GEMINI.md" in g for g in grants))
+        self.assertFalse(any("write_file" in g and "GEMINI.md" in g for g in grants))
+        self.assertFalse(any("edit_file" in g for g in grants))
 
     def test_session_start_dual_card_working_memory_and_subagent(self) -> None:
         # Seed a recent sharded inbox entry from another window
@@ -783,6 +791,129 @@ class TestAgyHippocampusV2(unittest.TestCase):
         rules_out = run_script("memory_tool.py", ["fb-rules"], env=clean_env).stdout
         self.assertIn(ed_id, rules_out)
         self.assertIn("unrelated dinner chat", rules_out)
+
+    def test_v24_disposable_sentinel_and_installer_assets(self) -> None:
+        # 1. Verify installer copies references/ and templates/
+        plugins_dir = self.tmp / "plugins_out"
+        run_script(
+            "install.py",
+            ["--plugins-dir", str(plugins_dir), "--no-init-vault"],
+            env=self.env,
+        )
+        installed = plugins_dir / "agy-hippocampus"
+        self.assertTrue((installed / "references" / "rule-self-audit.md").is_file())
+        self.assertTrue((installed / "templates" / "GEMINI.tier0.example.md").is_file())
+        self.assertTrue((installed / "templates" / "skills-index.example.md").is_file())
+        self.assertTrue((installed / "templates" / "weekly-audit-sidecar.example.json").is_file())
+
+        # 2. Stop hook disposable sentinel boundary suite
+        art_dir = self.tmp / "artifact_conv_v24"
+        disp_dir = art_dir / "scratch" / "_disposable"
+        transcript = self.tmp / "transcript_v24.jsonl"
+        art_dir.mkdir(parents=True, exist_ok=True)
+        transcript.write_text(
+            json.dumps({"step_index": 1, "type": "USER_INPUT", "created_at": "2026-12-29T10:00:00Z", "content": "<USER_REQUEST>Build report</USER_REQUEST>"}) + "\n"
+            + json.dumps({"step_index": 2, "type": "PLANNER_RESPONSE", "created_at": "2026-12-29T10:00:05Z", "content": "Report ready."}) + "\n",
+            encoding="utf-8",
+        )
+        base_ev = {
+            "conversationId": "conv-v24-sentinel",
+            "isSubagent": False,
+            "transcriptPath": str(transcript),
+            "artifactDirectoryPath": str(art_dir),
+            "workspacePaths": [],
+            "terminationReason": "NO_TOOL_CALL",
+            "continuationActive": False,
+        }
+
+        # Missing _disposable -> allow {} and capture inbox once
+        r1 = json.loads(run_script("stop_capture.py", stdin_obj=base_ev, env=self.env).stdout)
+        self.assertEqual(r1, {})
+        inbox_files = list((self.vault / "98-Inbox").glob("*/conv-v24.jsonl"))
+        self.assertEqual(len(inbox_files), 1)
+        self.assertEqual(len(inbox_files[0].read_text(encoding="utf-8").splitlines()), 2)
+
+        # Non-empty _disposable -> triggers continue once, inbox NOT duplicated
+        disp_dir.mkdir(parents=True, exist_ok=True)
+        f_a = disp_dir / "preview.png"
+        f_b = disp_dir / "probe.py"
+        f_a.write_bytes(b"png123")
+        f_b.write_text("print(1)", encoding="utf-8")
+        r2 = json.loads(run_script("stop_capture.py", stdin_obj=base_ev, env=self.env).stdout)
+        self.assertEqual(r2.get("decision"), "continue")
+        self.assertIn("scratch/_disposable/", r2.get("reason", ""))
+        self.assertEqual(len(inbox_files[0].read_text(encoding="utf-8").splitlines()), 2)
+
+        # Same signature -> allow {} (no duplicate nag)
+        r3 = json.loads(run_script("stop_capture.py", stdin_obj=base_ev, env=self.env).stdout)
+        self.assertEqual(r3, {})
+
+        # Emptied -> allow {} AND stale signature cleared
+        f_a.unlink()
+        f_b.unlink()
+        r4 = json.loads(run_script("stop_capture.py", stdin_obj=base_ev, env=self.env).stdout)
+        self.assertEqual(r4, {})
+        rt_file = self.vault / "98-Inbox" / "runtime" / "conv-v24-sentinel.json"
+        self.assertNotIn("disposable_reminded_sig", json.loads(rt_file.read_text(encoding="utf-8")))
+
+        # Re-appeared identical files -> re-triggers continue
+        f_a.write_bytes(b"png123")
+        f_b.write_text("print(1)", encoding="utf-8")
+        r5 = json.loads(run_script("stop_capture.py", stdin_obj=base_ev, env=self.env).stdout)
+        self.assertEqual(r5.get("decision"), "continue")
+
+        # continuationActive=True -> allow {}
+        (disp_dir / "extra.tmp").write_text("x", encoding="utf-8")
+        r6 = json.loads(run_script("stop_capture.py", stdin_obj=dict(base_ev, continuationActive=True), env=self.env).stdout)
+        self.assertEqual(r6, {})
+
+        # Abnormal terminationReason -> allow {}
+        for reason in ("ERROR", "USER_CANCELED", "MAX_INVOCATIONS"):
+            r7 = json.loads(run_script("stop_capture.py", stdin_obj=dict(base_ev, terminationReason=reason), env=self.env).stdout)
+            self.assertEqual(r7, {})
+
+        # Subagent -> allow {}
+        r_sub = json.loads(run_script("stop_capture.py", stdin_obj=dict(base_ev, isSubagent=True), env=self.env).stdout)
+        self.assertEqual(r_sub, {})
+
+        # Opt-out via AGY_DISPOSABLE_SENTINEL=0 -> allow {}
+        off_env = dict(self.env, AGY_DISPOSABLE_SENTINEL="0")
+        r_off = json.loads(run_script("stop_capture.py", stdin_obj=base_ev, env=off_env).stdout)
+        self.assertEqual(r_off, {})
+
+        # Corrupted runtime JSON -> recovers cleanly
+        rt_file.write_text("{CORRUPT!!!", encoding="utf-8")
+        r8 = json.loads(run_script("stop_capture.py", stdin_obj=base_ev, env=self.env).stdout)
+        self.assertEqual(r8.get("decision"), "continue")
+
+        # Symlink / NTFS Junction inside _disposable must NEVER be traversed
+        for child in disp_dir.iterdir():
+            child.unlink()
+        run_script("stop_capture.py", stdin_obj=base_ev, env=self.env)
+        outside = self.tmp / "outside_protected"
+        outside.mkdir(exist_ok=True)
+        (outside / "secret.txt").write_text("stay outside", encoding="utf-8")
+        link_path = disp_dir / "linked_out"
+        linked = False
+        if os.name == "nt":
+            mk = subprocess.run(["cmd", "/c", "mklink", "/J", str(link_path), str(outside)], capture_output=True, text=True)
+            linked = mk.returncode == 0
+        else:
+            try:
+                link_path.symlink_to(outside, target_is_directory=True)
+                linked = True
+            except OSError:
+                linked = False
+        if linked:
+            try:
+                r9 = json.loads(run_script("stop_capture.py", stdin_obj=base_ev, env=self.env).stdout)
+                self.assertEqual(r9, {})
+            finally:
+                if os.name == "nt":
+                    subprocess.run(["cmd", "/c", "rmdir", str(link_path)], check=False)
+                else:
+                    link_path.unlink(missing_ok=True)
+        self.assertTrue((outside / "secret.txt").is_file())
 
 
 if __name__ == "__main__":

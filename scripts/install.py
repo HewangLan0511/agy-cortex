@@ -19,6 +19,8 @@ RUNTIME_ITEMS = [
     "rules",
     "skills",
     "scripts",
+    "references",
+    "templates",
     "vault-template",
     "LICENSE",
 ]

@@ -1,12 +1,16 @@
-# `agy-hippocampus` · 海马体本地记忆插件（v2.3）
+# `agy-hippocampus` · 海马体本地记忆与轻量治理中枢（v2.4）
 
 **[English](./README.md)** · 简体中文
 
-面向 **Google Antigravity** 的**零依赖、纯本地优先、原生兼容 Obsidian** 的跨项目长期记忆插件。完整模拟人类大脑海马体的正向记忆流：**无条件分片捕获 → 48h 越近越细实时工作记忆 → 防膨胀双卡（上锁底卡 + Top-5 动态雷达）→ 确定性底卡成长观察池 → 两档潜意识书签闪回（精确 `#L起-止` 行号）+ 三层可逆闭环纠错 → 夜间语义睡眠整理**。
+面向 **Google Antigravity** 的**零依赖、纯本地优先、原生兼容 Obsidian** 的跨项目记忆与轻量 Agent 治理中枢，围绕一条核心设计哲学构建：
+
+> *记忆负责积累模型无法凭空知道的私有真相，护栏负责守住不能犯的错误，体检负责及时撤掉已经没有必要的限制。*
+
+在完整人类记忆正向流（**无条件分片捕获 → 48h 实时工作记忆 → 防膨胀双卡 → 确定性底卡成长 → 两档书签闪回与三层闭环纠错 → 私有真相优先的睡眠整理**）的基础上，v2.4 以**零新增进程、零常驻 Token 膨胀**的方式高度合并了 **`scratch/_disposable/` 残留哨兵**、**Tier 0/1/2 技能分层模板**与**物理只读 `LOCK / PACT / FLEX` 规则自我体检机制**。
 
 ---
 
-## v2.3 核心特性
+## v2.4 核心特性
 
 - **默认零第三方依赖、零常驻 MCP Token 开销**：核心功能仅使用 Python 3.10+ 标准库（`sqlite3`、`json`、`zipfile`、`pathlib`），无需向量数据库、无需后台常驻进程、无需额外 LLM API Key，也不注册常驻 MCP 工具占用上下文。
 - **防膨胀物理双卡（`00-Core.md` + `00-Radar.md`）**：
@@ -28,6 +32,11 @@
   - **限时 `until` 自动退场**：笔记 YAML 加 `until: YYYY-MM-DD` 或决策条目末尾加 `[until:YYYY-MM-DD]`，到期次日自动退出雷达与闪回（原文永不删除）。
 - **子代理 / Swarm 隔离 + 严格 Fail-Open**：只读 SQLite protobuf 探针自动跳过后台子代理与 Swarm Worker；所有状态写入采用同目录临时文件 `os.replace` 原子替换，异常静默返回 `{}` 绝不阻塞正常对话。
 - **禁止擅自冷归档**：`decay` 默认仅做 dry-run 报告，未经用户确认绝不擅自把活跃项目移入 `99-Archive/`。
+- **高度合并的轻量治理中枢（v2.4 新增 · 零新增进程、零常驻上下文膨胀）**：
+  - **确定性 `scratch/_disposable/` 残留哨兵**：直接复用现有 `Stop` Hook 进程（零额外进程冷启动），在完成收件箱捕获、书签结算与游标推进后安全扫描 `<artifactDirectoryPath>/scratch/_disposable/`（严禁跟随符号链接与 Windows NTFS 联接点；目录为空或缺失时主动清零旧签名）；仅在主会话正常交卷（`NO_TOOL_CALL` 且非续跑态）且出现新文件集合时温和提醒一次移入系统回收站/废纸篓。绝不自动删除，支持环境变量 `AGY_DISPOSABLE_SENTINEL=0` 随时关闭。
+  - **按需加载的 `LOCK / PACT / FLEX` 规则自我体检（`references/rule-self-audit.md`）**：平时 **0 常驻 Token**，仅在每周日复盘或模型大换代时按需读取。以三档正交保护锁彻底杜绝误拆安全底线（`LOCK` 安全底线禁削弱、`PACT` 个人契约禁改原意、仅 `FLEX` 临时流程拐杖可提删/松绑/合并）；明文锁定**“零触发 ≠ 无用（消防栓规则）”**与客观日志硬证据门槛；支持大换代时的白名单抽象脱敏跨模型盲审；单轮最多输出 3 条精简处方，并明确砍掉 5 项官僚花架子（无健康度打分、无实时命中计数器、无固定周盲审、无疑点积压库、无强制建议配额）。
+  - **Tier 0 / Tier 1 / Tier 2 混合技能分层模板（`templates/`）**：提供完全去个性化的 `GEMINI.tier0.example.md`（常驻内部五问、临时盒约定、高风险或不可逆先请示、三档锁）与 `skills-index.example.md`（Tier 2 冷书架总表），把通用底线从技能调度中解耦，只把高漏用代价/需主动联想的 5～8 个技能留作 Tier 1（精简简介至 25～45 字），既大幅压缩常驻上下文又完整保留自主调用工具能力。
+  - **私有真相优先的夜间沉淀**：夜间整理明确聚焦沉淀“模型光靠推理永远猜不到的本机环境/工具暗坑、个人偏好与纠偏”，拒绝囤积会被新一代强模型自然淘汰的通用干活套话。
 
 ---
 
@@ -146,14 +155,25 @@ python scripts/memory_tool.py pack-backup                   # 打包备份（默
 
 ---
 
+## 治理模板与按需自检文档（`templates/` 与 `references/`）
+
+执行 `python scripts/install.py` 后，`references/` 与 `templates/` 会自动安装至 `~/.gemini/config/plugins/agy-hippocampus/`：
+
+- `references/rule-self-audit.md` — 规则自我体检与松绑机制完整契约（按需加载，不占常驻提示词）。
+- `templates/GEMINI.tier0.example.md` — 去个性化的 Tier 0 常驻工程与治理底线模板（带 `LOCK / PACT / FLEX` 标签，可直接改造写入 `~/.gemini/config/GEMINI.md`）。
+- `templates/skills-index.example.md` — Tier 2 冷书架总表模板（存放于非自动扫描目录如 `~/.agents/skills-vault/skills-index.md`）。
+- `templates/weekly-audit-sidecar.example.json` — 最小权限白名单周整理示例配置：仅对 `GEMINI.md` 与 `references/rule-self-audit.md` 授予 `read_file` 只读权限，从系统权限层物理锁死“只提处方、严禁擅自改规则”。
+
+---
+
 ## 推荐配合 Antigravity 定时自动化
 
-在 Antigravity 的「自动化」面板中新建两个定时任务即可实现全自动闭环：
+在 Antigravity 的「自动化」面板中新建两个定时任务（或直接参考改造 `templates/weekly-audit-sidecar.example.json`）：
 
 1. **每日睡眠整理（每天 23:00）**
-   > 激活 `agy-hippocampus` 技能：运行 `memory_tool.py inbox-dump`，按语义主题将有价值的进展、偏好与避坑记录整理进 `01-Profile/`、`02-Projects/`（补齐 `summary` 与 `aliases`）和 `03-Decisions/`，严禁修改 `00-Core.md`；发现新习惯用 `candidate-record` 记入观察本；随后执行 `candidate-gc`、`build-radar --top 5`、写入 `04-Daily/YYYY-MM-DD.md`，最后执行 `inbox-clear`、`commit` 和 `pack-backup`。
-2. **每周复盘与衰减体检（每周日 23:30）**
-   > 激活 `agy-hippocampus` 技能：运行 `memory_tool.py decay`（仅 dry-run 报告，未经用户确认严禁自动移入 `99-Archive/`），运行 `candidate-gc`、`build-radar --top 5`、`core-check` 并执行 `commit`。
+   > 激活 `agy-hippocampus` 技能：运行 `memory_tool.py inbox-dump`，聚焦提炼**模型无法凭推理猜出的本机私有真相**（环境与工具暗坑、个人偏好与纠偏、项目进展，拒绝囤积通用编程套话），按语义主题整理进 `01-Profile/`、`02-Projects/`（补齐 `summary` 与 `aliases`）和 `03-Decisions/`，严禁修改 `00-Core.md`；发现新习惯用 `candidate-record` 记入观察本；随后执行 `candidate-gc`、`build-radar --top 5`、写入 `04-Daily/YYYY-MM-DD.md`，最后执行 `inbox-clear`、`commit` 和 `pack-backup`。
+2. **每周复盘、闪回除草与只读规则体检（每周日 23:30）**
+   > 激活 `agy-hippocampus` 技能：运行 `memory_tool.py decay`（仅 dry-run 报告，未经用户确认严禁自动移入 `99-Archive/`），执行 `candidate-gc`、`candidate-list --status ready` 与 `fb-report --days 7`；在物理只读权限下读取 `references/rule-self-audit.md` 与 `GEMINI.md`，严格按 `LOCK / PACT / FLEX` 锁与硬证据门槛体检 `FLEX` 规则（无实证保持静默，有实证输出 ≤3 条处方进周报，严禁擅自改规则）；最后运行 `build-radar --top 5`、`core-check` 并 `commit`。
 
 ---
 
