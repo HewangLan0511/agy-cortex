@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Stop hook (v2.4):
+"""Stop hook (Night Index v3.0):
 - Skips background subagents / Swarm workers so inbox stays clean.
 - Incrementally captures denoised conversation snippets into per-conversation sharded
   98-Inbox/YYYY-MM-DD/<convId8>.jsonl (eliminates concurrent multi-window write races).
-- Settles implicit feedback for Tier-2 subconscious bookmarks shown in this turn:
+- Settles implicit feedback for Tier-2 reference bookmarks shown in this turn:
   inspects new tool_calls (`read_file`, `memory_tool.py`) to mark each pending bookmark
   as opened (positive reinforcement) or ignored (soft cooldown after 3 consecutive misses).
 - Deterministic disposable-artifacts sentinel (zero extra processes): inspects current
   session's `scratch/_disposable/` (never follows symlinks/junctions), always clears
   stale signatures when missing/empty, and reminds once per unique file set on clean
   stop (`NO_TOOL_CALL` and `not continuationActive`) to recycle via OS Trash/Recycle Bin.
-  Opt out via `AGY_DISPOSABLE_SENTINEL=0`.
+  Opt out via `NIGHT_INDEX_DISPOSABLE_SENTINEL=0` (or legacy `AGY_DISPOSABLE_SENTINEL=0`).
 - Uses per-conversation sharded runtime JSON with atomic writes (single-writer safe).
 """
 
@@ -82,7 +82,7 @@ def _collect_accessed_vault_paths(tool_calls: Any, vault_dir: Path) -> set[str]:
                 accessed.add(Path(norm).name.lower())
         elif name == "run_command":
             cmd = _unwrap_tool_arg_str(args.get("CommandLine") or args.get("command"))
-            if "memory_tool.py" in cmd.lower() or "agy-hippocampus" in cmd.lower():
+            if any(tok in cmd.lower() for tok in ("memory_tool.py", "night-index", "agy-hippocampus")):
                 norm_cmd = cmd.replace("\\", "/").lower()
                 for m in re.findall(r"(?:01-profile|02-projects|03-decisions|99-archive)/[a-z0-9._\-]+\.md", norm_cmd):
                     accessed.add(m)
@@ -107,8 +107,11 @@ def clean_model_text(raw: str) -> str:
 
 
 def _sentinel_enabled() -> bool:
-    raw = str(os.environ.get("AGY_DISPOSABLE_SENTINEL", "1")).strip().lower()
-    return raw not in ("0", "false", "no", "off")
+    for var in ("NIGHT_INDEX_DISPOSABLE_SENTINEL", "AGY_DISPOSABLE_SENTINEL"):
+        if var in os.environ:
+            raw = str(os.environ.get(var, "1")).strip().lower()
+            return raw not in ("0", "false", "no", "off")
+    return True
 
 
 def _is_link_or_junction(path: Path) -> bool:
@@ -205,7 +208,7 @@ def _evaluate_disposable_sentinel(
         if len(rel_files) > 4:
             sample += f" (+{len(rel_files) - 4} more)"
         reason = (
-            f"[AGY Disposable Sentinel] {len(rel_files)} leftover file(s) detected in "
+            f"[Night Index · Disposable Sentinel] {len(rel_files)} leftover file(s) detected in "
             f"`scratch/_disposable/` ({sample}). If verification is complete and these files "
             f"are no longer needed for user review, move them reversibly to the OS Trash / "
             f"Recycle Bin before finishing (if moving to Trash fails, keep the originals and "

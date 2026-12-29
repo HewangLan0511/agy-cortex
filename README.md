@@ -1,89 +1,144 @@
-# `agy-hippocampus`
+<p align="center">
+  <img src="./assets/hero-banner.svg" alt="Night Index — Local-first memory and read-only rule review for Google Antigravity" width="100%" />
+</p>
 
-English · **[简体中文](./README.zh-CN.md)**
+<p align="center">
+  <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
-A **zero-dependency, local-first, Obsidian-compatible long-term memory & lightweight agent governance hub (v2.4)** for **Google Antigravity**, built around one core principle:
+<h1 align="center">Night Index</h1>
 
-> *Memory stores what no model can guess; guardrails prevent mistakes you cannot afford; self-audit retires constraints you no longer need.*
+<p align="center">
+  <em>Keep what models can't learn. Rethink what they no longer need.</em>
+</p>
 
-It unifies human-inspired memory consolidation (*Forward Session Capture -> Progressive 48h Working Memory -> Anti-Bloat Dual Cards -> Core-Card Growth Pool -> Two-Tier Bookmark Flashbacks + 3-Layer Feedback Loop -> Private-Truth-First Sleep Consolidation*) with **zero-extra-process disposable-artifact guardrails**, **Tier 0/1/2 skill layering templates**, and **physically read-only `LOCK / PACT / FLEX` rule self-audit**.
+<p align="center">
+  Local-first memory for <strong>Google Antigravity</strong> that carries project context across sessions, recalls notes by exact line-range bookmarks, and runs physically read-only reviews to retire outdated workflow rules.
+</p>
 
 ---
 
-## Why `agy-hippocampus` v2.4?
+| | |
+| :--- | :--- |
+| **Native integration** | Google Antigravity (`SessionStart` / `PreInvocation` / `Stop` hooks & Automations) |
+| **Storage** | Plain local Markdown + Git (**Obsidian-compatible**, human-editable) |
+| **Runtime** | **Python 3.10+ standard library by default** · No daemon · No persistent MCP overhead *(optional local ONNX packages for offline semantic recall)* |
+| **Portable materials** | `LOCK / PACT / FLEX` rule-review spec & Tier 0/1/2 skill-layering templates *(portable to Claude Code, Cursor, Codex)* |
 
-- **Zero External Dependencies by Default & Zero Persistent MCP Overhead**: Core features use pure Python 3.10+ standard library (`sqlite3`, `json`, `zipfile`, `pathlib`). No vector DB, no background daemon, no external LLM API keys, and zero permanent MCP tool token bloat.
-- **Anti-Bloat Dual-Card Surface Memory (`00-Core.md` + `00-Radar.md`)**:
-  - **`00-Core.md` (Locked, Hard Cap <= 800 chars)**: Stable identity, environment, hard preferences, and distilled capabilities. Nightly/weekly automations are strictly forbidden from rewriting it, eliminating prompt drift and bloat.
-  - **`00-Radar.md` (Deterministic Top-5 Active Projects)**: Rebuilt by `memory_tool.py build-radar --top 5`. Projects beyond Top 5 stay safely shelved in `02-Projects/` without bloating the system prompt and surface automatically when mentioned.
-  - *100% backward compatible*: existing v1 vaults using `00-Impressions.md` keep working automatically until migrated.
-- **Deterministic Core-Card Growth System ("AI Listens, Script Accounts")**:
-  - Observed habits/preferences are logged to `01-Profile/core-candidates.json` (with auto-rendered `core-candidates.md`) via `memory_tool.py candidate-record` across 4 categories (`expression`, `debugging`, `engineering`, `collaboration`), distinguishing `global` vs `project` scope and `add` vs `revise` actions.
-  - **Anti-spam promotion gate**: Requires **>= 2 distinct days AND >= 2 distinct sessions** to promote from `observing` to `ready`, with automatic 21-day single-hit expiry, 60-day dismissal cooldown, 7-day quiet snooze if ignored, 15-item active cap, and 800-char `core-check` enforcement.
-- **Forward Data Flow & 48h Live Cross-Session Working Memory**:
-  - **Sharded Inbox (`98-Inbox/YYYY-MM-DD/<convId8>.jsonl`)**: `Stop` hook captures denoised turns per conversation shard, eliminating concurrent multi-window write races.
-  - **Progressive Temporal Resolution**: `SessionStart` loads the last 48h of other windows' activity (seamless across nightly `98-Inbox/processed/` rotation) — `< 2h` detailed (user-centric), `2–24h` compact one-liner, `24–48h` brief fallback within a 700-char budget.
-  - **Parallel-Window Live Delta Sync**: `PreInvocation` uses a lightweight stat-only mtime check to incrementally sync new turns from other open windows with **0 injection / 0 disk writes** when nothing changed or during steady-state tool loops (`invocationNum > 0`).
-  - **`/compact` Self-Healing + Self-Turn Recovery**: Automatically detects context compaction checkpoints, re-anchors `00-Core.md` + `00-Radar.md`, and recovers the current session's last 2 user turns.
-- **Two-Tier Subconscious Bookmark Flashback & 3-Layer Reversible Feedback Loop (v2.3)**:
-  - **Tier 1 (0ms, Hard Hits)**: High-precision keyword & colloquial `aliases` matching from YAML frontmatter (with generic single-word guards and per-note `suppress_triggers`), injecting concise snippets.
-  - **Tier 2 (Directory Bookmarks Only — Never Dumps Body Text)**: Optional BYOM offline section-level semantic matches (chitchat-filtered, calibrated cosine/margin/lift gates) and pure-SQLite (<2ms) explicit `[[wikilink]]` 1-hop neighbors (canonical `sec_idx=0` so wikilinks never jump to random middle sections) are injected strictly as **1-line bookmarks with exact `#Lstart-Lend` line ranges**. The main model decides whether to call `read_file` or ignore.
-  - **3-Layer Closed-Loop Correction**: (1) **Implicit feedback** — `Stop` hook scans `read_file`/`memory_tool.py` tool calls to reinforce opened bookmarks and apply a gentle 30-day cooldown after 3 consecutive misses; (2) **Explicit reversible rules** stored in plain-text `01-Profile/flashback-rules.json` (`fb-mute-trigger`, `fb-mute-edge`, `fb-ban-query`, `fb-unmute`); (3) **Weekly hygiene report** via `fb-report`.
-  - **Temporary `until` Expiry**: Add `until: YYYY-MM-DD` to note frontmatter or `[until:YYYY-MM-DD]` to decision bullets so time-boxed items automatically retire from radar and flashbacks after that date (files are never deleted).
-- **Subagent & Swarm Isolation + Strict Fail-Open**: Read-only SQLite protobuf probe skips background subagents / Swarm workers across all three hooks; atomic `os.replace` writes and top-level fail-open guards ensure normal chats are never blocked.
-- **No Unconfirmed Cold Archival**: `decay` defaults to dry-run and explicitly guards against moving active projects to `99-Archive/` without user approval.
-- **Unified Lightweight Governance Hub (New in v2.4 — Zero Extra Processes, Zero Persistent Token Tax)**:
-  - **Deterministic `scratch/_disposable/` Sentinel**: Reuses the existing `Stop` hook process (zero extra process spawns) after inbox capture and cursor advance. Safely scans `<artifactDirectoryPath>/scratch/_disposable/` (never traverses symlinks or Windows NTFS junctions; always clears stale signatures when empty/missing), and emits a single gentle reminder per unique file set on clean stop (`NO_TOOL_CALL`, `not continuationActive`) to move throwaway previews/probes to the OS Trash / Recycle Bin. Never auto-deletes; opt out via `AGY_DISPOSABLE_SENTINEL=0`.
-  - **On-Demand `LOCK / PACT / FLEX` Rule Self-Audit (`references/rule-self-audit.md`)**: Loaded only during weekly review or major model upgrades (0 always-on tokens). Separates rules by orthogonal protection locks (`LOCK` safety boundaries never weakened, `PACT` user contracts never altered in intent, only `FLEX` workflow crutches eligible for deletion/relaxation), enforces a strict **zero-trigger ≠ useless** ("fire-hydrant") rule and objective log-evidence bar, supports whitelist-abstracted cross-model blind review, caps output at <= 3 prescriptions, and ships a least-privilege **physically read-only** automation template (`templates/weekly-audit-sidecar.example.json`).
-  - **Tier 0 / Tier 1 / Tier 2 Hybrid Skill Layering Templates (`templates/`)**: Decouples universal governance (`GEMINI.tier0.example.md`: silent 5-question check, `scratch/_disposable/`, approval boundary) from active high-miss-cost tool skills (Tier 1, compact 25–45 char descriptions) and zero-token cold-shelf playbooks (`skills-index.example.md`), keeping autonomous tool discovery sharp without prompt bloat.
-  - **Private-Truth-First Consolidation**: Nightly consolidation explicitly focuses on local ground truth no model can infer (environment quirks, tool failure modes, personal boundaries & corrections) rather than hoarding generic coding advice that stronger models already internalize.
+> *Previously `agy-hippocampus` — renamed to **Night Index** in `v3.0.0` with full backward compatibility for existing `~/AgyMemory` vaults and `$AGY_MEMORY_VAULT` / `$AGY_*` environment variables.*
+
+---
+
+## Why Night Index?
+
+Most coding-agent setups only know how to **add**: every mistake adds another paragraph to your global rules, every new project bloats your system prompt, and heavy memory layers dump thousands of tokens of raw passages into every turn. Three model upgrades later, you are still paying token and latency taxes for workarounds stronger models no longer need.
+
+**Night Index** is built around three simple ideas:
+
+1. **Remember selectively (Private Ground Truth First)**  
+   Keep what no model can infer from pretraining: local machine quirks, proxy/sandbox boundaries, project history, and explicit user corrections. Skip generic coding advice that next-generation models already internalize.
+2. **Recall by reference (Bookmarks, Not Wall-of-Text Dumps)**  
+   A model doesn't need 2,000 words of history to decide whether a note matters. For semantic matches and `[[wikilink]]` neighbors, Night Index injects a **1-line directory bookmark with exact `#Lstart-Lend` line ranges** — letting the main model decide whether to call `read_file` or ignore it:
+   ```text
+   [Night Index · Reference Bookmarks (Titles & Line Ranges Only — Ignore If Irrelevant)]
+   - [semantic] Auth Token Lifecycle — clock skew margin (02-Projects/auth.md#L42-L58)
+   - [1-hop wikilink] Proxy Retry Pitfall (03-Decisions/README.md#L12-L19)
+   ```
+   The `Stop` hook tracks whether each bookmark was actually opened: opened cues stay sharp, while cues ignored 3 times in a row cool down automatically for 30 days.
+3. **Review old rules without weakening safety (`LOCK / PACT / FLEX`)**  
+   Every global rule carries an orthogonal mutability lock:
+   - **`LOCK`**: Safety boundaries and irreversible-loss protection — never weakened or deleted.
+   - **`PACT`**: Explicit user preferences and workflow contracts — intent never altered.
+   - **`FLEX`**: Temporary workflow crutches — the **only** tier eligible for retirement proposals, backed by objective evidence from execution logs and a strict **Fire-Hydrant Rule (*zero triggers ≠ useless*)**.
+
+---
+
+## How It Compares
+
+| Dimension | Cloud / Vector-DB MCP Memory | Static Monolithic Rules (`GEMINI.md` / `CLAUDE.md`) | **Night Index (`v3.0`)** |
+| :--- | :--- | :--- | :--- |
+| **Dependencies & Runtime** | Vector DB + background service + MCP server | None (static text) | **Python stdlib by default**, no daemon, no MCP server required |
+| **Always-On Context Cost** | Persistent MCP tool schemas + injected chunks | Grows unbounded over months | **Locked `00-Core.md` (≤ 800 chars)** + deterministic **Top-5 `00-Radar.md`** |
+| **Semantic Recall Style** | Dumps multi-paragraph chunks into prompt | Manual grep / full-file reads | **1-line `#Lstart-Lend` bookmarks** + 3-layer reversible feedback loop |
+| **Cross-Window Continuity** | Depends on remote sync / polling | None | **48h progressive working memory** + stat-gated live delta sync + `/compact` self-heal |
+| **When Models Upgrade** | Old notes keep piling up | Old workarounds silently slow down stronger models | **Separated, physically read-only rule review** flags obsolete `FLEX` rules on evidence |
+| **Data Ownership** | Opaque database / cloud vendor | Single flat file | **100% plain Obsidian Markdown + local Git** |
+
+---
+
+## Architecture Overview
+
+<p align="center">
+  <img src="./assets/architecture.svg" alt="Night Index Three-Cadence Architecture" width="100%" />
+</p>
+
+### Key Mechanisms Under the Hood
+
+- **Anti-Bloat Dual-Card Surface Memory (`00-Core.md` + `00-Radar.md`)**: `00-Core.md` is locked at ≤ 800 characters and off-limits to automated jobs; `00-Radar.md` is deterministically rebuilt by `memory_tool.py build-radar --top 5`. Projects beyond Top 5 stay shelved in `02-Projects/` and resurface automatically on mention. *(100% backward compatible with legacy `00-Impressions.md`.)*
+- **User-Approved Core-Card Growth ("AI Listens, Script Accounts")**: Observed recurring preferences go into `01-Profile/core-candidates.json` (auto-rendered to `core-candidates.md`). Promotion from `observing` to `ready` strictly requires **≥ 2 distinct days AND ≥ 2 distinct sessions**, with 21-day single-hit expiry, 60-day dismissal cooldown, 7-day quiet snooze if ignored, and `core-check` 800-char enforcement.
+- **Forward Session Capture & 48h Live Working Memory**: Per-conversation sharded `98-Inbox/YYYY-MM-DD/<convId8>.jsonl` eliminates multi-window write races. `SessionStart` injects progressive-resolution cross-window activity (`<2h` detailed, `2–24h` compact, `24–48h` fallback within 700 chars); `PreInvocation` performs stat-only delta sync with **0 injection / 0 disk writes** during steady-state tool loops (`invocationNum > 0`) to preserve KV cache, and recovers the current window's last 2 user turns after `/compact`.
+- **Two-Tier Recall & 3-Layer Reversible Feedback Loop**:
+  - **Tier 1 (0ms Direct Match)**: High-precision YAML `aliases` / `keywords` & decision-bullet matching with generic-word guards and per-note `suppress_triggers`.
+  - **Tier 2 (Reference Bookmarks Only)**: Optional offline BYOM section-level semantic recall (chitchat-filtered, calibrated cosine/margin/lift gates) + pure-SQLite (<2ms) explicit `[[wikilink]]` 1-hop neighbors locked to canonical `sec_idx=0`.
+  - **3-Layer Correction**: (1) Implicit `Stop`-hook hit/miss settlement (3 consecutive misses → 30-day soft cooldown); (2) Explicit plain-text rules in `01-Profile/flashback-rules.json` (`fb-mute-trigger`, `fb-mute-edge`, `fb-ban-query`, `fb-unmute`); (3) Weekly `fb-report` hygiene audit.
+- **Shared-Process Disposable-Artifact Sentinel**: Reuses the existing `Stop` hook process (no extra process spawn) after inbox capture and cursor advance to inspect `<artifactDirectoryPath>/scratch/_disposable/` (never traverses symlinks or Windows NTFS junctions; clears stale signatures when empty). Emits a single reminder on clean stop (`NO_TOOL_CALL`, `not continuationActive`) to move throwaway screenshots/probes to the OS Trash / Recycle Bin. Never auto-deletes; opt out via `NIGHT_INDEX_DISPOSABLE_SENTINEL=0`.
+- **Separated Write vs. Physically Read-Only Weekly Review**: Weekly memory maintenance writes a compact evidence digest (`04-Daily/weekly-evidence-YYYY-WXX.md`) without accessing `GEMINI.md`; a second, **strictly read-only** automation reads only `GEMINI.md`, `references/rule-self-audit.md`, and `04-Daily/` (zero write or shell grants) to propose ≤ 3 evidenced `FLEX` simplifications.
+- **Subagent Isolation, `until` Expiry & Strict Fail-Open**: Read-only SQLite protobuf probe skips background subagents and Swarm workers; notes (`until: YYYY-MM-DD`) and decision bullets (`[until:YYYY-MM-DD]`) retire automatically after their date without deleting files; atomic `os.replace` writes and top-level fail-open guards ensure chats are never blocked.
 
 ---
 
 ## Quick Start
 
-### 1. Install
+### 1. Install (Google Antigravity)
 
 Requires **Python 3.10+** and **Google Antigravity**.
 
 ```bash
-git clone https://github.com/HewangLan0511/agy-hippocampus.git
-cd agy-hippocampus
+git clone https://github.com/HewangLan0511/night-index.git
+cd night-index
 
-# Pure-copy install into ~/.gemini/config/plugins/agy-hippocampus
-# and seed your Obsidian vault at ~/AgyMemory (non-destructive)
+# Pure-copy install into ~/.gemini/config/plugins/night-index
+# and seed your Obsidian vault at ~/NightIndex (non-destructive)
 python scripts/install.py
 ```
 
 Custom vault path (optional):
 
 ```bash
-# Set AGY_MEMORY_VAULT in your environment, e.g. D:\MyMemory or ~/Documents/AgyMemory
-python scripts/install.py --vault ~/Documents/AgyMemory
+# Override via --vault or $NIGHT_INDEX_VAULT (legacy $AGY_MEMORY_VAULT is still honored)
+python scripts/install.py --vault ~/Documents/NightIndex
 ```
 
-Open your vault folder (`~/AgyMemory`) directly in **Obsidian** to browse, edit, and graph-view all memories as plain Markdown.
+Open `~/NightIndex` directly in **Obsidian** to browse, edit, and graph-view all memories as plain Markdown.
 
-### 2. Optional: Enable Offline Semantic Recall & 1-Hop Associations (Bring Your Own Model)
+#### Migrating from `agy-hippocampus` (v2.x)?
 
-The plugin works 100% out of the box with zero third-party packages. No model binaries are bundled in this repository — if you want fuzzy natural-language semantic recall and 1-hop associations, pick any lightweight ONNX sentence-embedding model for your language:
+Your existing `~/AgyMemory` vault and `$AGY_MEMORY_VAULT` / `$AGY_*` variables continue working automatically without moving any files. To switch plugin directories cleanly and avoid duplicate hooks:
 
-1. **Install the optional local inference packages**:
+```bash
+python scripts/install.py --cleanup-legacy
+```
+
+### 2. Optional: Enable Offline Semantic Recall (Bring Your Own ONNX Model)
+
+Core features run on Python's standard library alone — no model binaries are bundled in this repository. To add fuzzy natural-language semantic recall and 1-hop bookmark associations:
+
+1. **Install optional local CPU packages**:
    ```bash
    pip install numpy onnxruntime tokenizers
    ```
-2. **Download your preferred ONNX embedding model** (needs `model.onnx` or `onnx/model_quantized.onnx` + `tokenizer.json`):
-   - **Chinese**: `Xenova/bge-small-zh-v1.5` (~24 MB quantized)
+2. **Download a lightweight ONNX embedding model** (containing `model.onnx` or `onnx/model_quantized.onnx` + `tokenizer.json`):
    - **English**: `Xenova/bge-small-en-v1.5` (~33 MB quantized)
+   - **Chinese**: `Xenova/bge-small-zh-v1.5` (~24 MB quantized)
    - **Multilingual**: `Xenova/multilingual-e5-small` (~118 MB quantized)
-3. **Place the model files** in `~/.gemini/config/plugins/agy-hippocampus/models/` **or** point `AGY_EMBED_MODEL_DIR` to your model folder.
-   - Optional overrides: `AGY_EMBED_QUERY_PREFIX` (auto-detected for `bge`/`e5` by default) and `AGY_EMBED_POOLING` (`cls` or `mean`, auto-detected).
-4. **Build the derived index** (stored inside `98-Inbox/runtime/semantic_index.sqlite`, automatically excluded from Git and backups, and incrementally refreshed by `build-radar`):
+3. **Place model files** in `~/.gemini/config/plugins/night-index/models/` **or** set `NIGHT_INDEX_EMBED_MODEL_DIR` *(legacy `AGY_EMBED_MODEL_DIR` also works)*.
+   - Optional overrides: `NIGHT_INDEX_EMBED_QUERY_PREFIX` and `NIGHT_INDEX_EMBED_POOLING` (`cls` or `mean`, auto-detected for `bge`/`e5`).
+4. **Build the derived index** (stored under `98-Inbox/runtime/semantic_index.sqlite`, excluded from Git & backups, incrementally refreshed by `build-radar`):
    ```bash
-   python ~/.gemini/config/plugins/agy-hippocampus/scripts/memory_tool.py index-build
-   python ~/.gemini/config/plugins/agy-hippocampus/scripts/memory_tool.py index-status
+   python ~/.gemini/config/plugins/night-index/scripts/memory_tool.py index-build
+   python ~/.gemini/config/plugins/night-index/scripts/memory_tool.py index-status
    ```
-   If the model folder is ever removed, `agy-hippocampus` silently falls back to zero-dependency keyword/alias mode.
+   If the model folder or packages are absent, Night Index silently falls back to stdlib keyword/alias mode.
 
 ### 3. Uninstall
 
@@ -91,25 +146,55 @@ The plugin works 100% out of the box with zero third-party packages. No model bi
 python scripts/install.py --uninstall
 ```
 
-> Uninstalling only removes `~/.gemini/config/plugins/agy-hippocampus`. Your Obsidian memory vault is **never deleted**.
+> Uninstalling removes only `~/.gemini/config/plugins/night-index`. Your Obsidian vault is **never deleted**.
 
 ---
 
-## Vault Layout
+## Recommended Antigravity Automations (Separated Permissions)
+
+Starter configs are bundled under `templates/` (and copied into your plugin directory on install):
+
+1. **Nightly Memory Curation (Daily 23:00)**
+   > Activate the `night-index` skill: run `memory_tool.py inbox-dump`, extract **private local ground truth** (environment/tool quirks, personal preferences, corrections, and project progress — skip generic coding advice) into `01-Profile/`, `02-Projects/` (with `summary` & `aliases`), and `03-Decisions/` without touching `00-Core.md`. Log recurring habits via `candidate-record`, run `candidate-gc` and `build-radar --top 5`, write `04-Daily/YYYY-MM-DD.md`, then run `inbox-clear`, `commit`, and `pack-backup`.
+2. **Job A · Weekly Memory Review (`templates/weekly-memory-review-sidecar.example.json`, Sunday 23:20)** — *Vault write access only; NO access to `GEMINI.md`.*  
+   Runs `decay` (dry-run only — never auto-archives unconfirmed projects), `candidate-gc`, `candidate-list --status ready`, and `fb-report --days 7`; writes a concise weekly evidence digest to `04-Daily/weekly-evidence-YYYY-WXX.md`; finishes with `build-radar --top 5`, `core-check`, and `commit`.
+3. **Job B · Weekly Rule Review (`templates/weekly-rule-audit-sidecar.example.json`, Sunday 23:40)** — *Strictly read-only; zero `write_file`, `edit_file`, or shell command grants.*  
+   Reads only `~/.gemini/config/GEMINI.md`, `references/rule-self-audit.md`, and `04-Daily/` (past 7–30 days of daily notes and weekly evidence digests). Enforces `LOCK / PACT / FLEX` locks and the Fire-Hydrant Rule; stays silent if no evidenced issue exists, or emits ≤ 3 proposals for item-by-item user approval.
+
+---
+
+## Porting the Design to Claude Code, Cursor, or Codex
+
+Night Index's hooks (`SessionStart`, `PreInvocation`, `Stop`), SQLite subagent/checkpoint probes, and Automation sidecars are **natively built for Google Antigravity**. However, the core architecture and standalone assets can be ported directly to other coding agents:
+
+- **Ready to use as-is on any agent**:
+  - The Obsidian dual-card vault layout (`vault-template/`) and `scripts/memory_tool.py` CLI (`init`, `search`, `recall`, `build-radar`, `candidate-*`, `fb-*`, `decay`, `commit`, `pack-backup`)
+  - `references/rule-self-audit.md` — the complete `LOCK / PACT / FLEX` rule-review specification (works identically on `CLAUDE.md`, `.cursor/rules`, or `AGENTS.md`)
+  - `templates/GEMINI.tier0.example.md` — Tier 0 baseline rule template with protection locks
+  - `templates/skills-index.example.md` — Tier 2 cold-shelf skill catalog pattern
+- **Requires host-specific hook adaptation**:
+  - Translating `scripts/session_start.py`, `scripts/pre_invocation.py`, and `scripts/stop_capture.py` to your target harness's hook stdin/stdout schema and transcript format.
+
+---
+
+## Vault Layout & CLI Reference
+
+<details>
+<summary><strong>Vault directory layout</strong> (click to expand)</summary>
 
 ```text
-~/AgyMemory/ (or $AGY_MEMORY_VAULT)
+~/NightIndex/ (or $NIGHT_INDEX_VAULT / legacy $AGY_MEMORY_VAULT)
 ├── 00-Core.md                         # Locked core card (<= 800 chars, user-approved only)
 ├── 00-Radar.md                        # Auto-generated Top-5 active project radar
 ├── 01-Profile/
 │   ├── preferences.md                 # Detailed environment & coding habits (pinned)
 │   ├── core-candidates.json           # Source of truth for core-card growth accounting
 │   ├── core-candidates.md             # Auto-rendered human-readable observation pool
-│   └── flashback-rules.json           # Plain-text, reversible flashback correction rules
+│   └── flashback-rules.json           # Plain-text, reversible recall correction rules
 ├── 02-Projects/                       # Active project notes (with summary & colloquial aliases)
 ├── 03-Decisions/
 │   └── README.md                      # Cross-project architectural decisions & pitfalls (pinned)
-├── 04-Daily/                          # Nightly sleep-consolidation logs (YYYY-MM-DD.md)
+├── 04-Daily/                          # Nightly logs & weekly-evidence-YYYY-WXX.md digests
 ├── 98-Inbox/                          # Sharded Stop-hook captures + per-conv runtime shards
 │   ├── YYYY-MM-DD/<convId8>.jsonl
 │   ├── runtime/<convId>.json
@@ -117,9 +202,10 @@ python scripts/install.py --uninstall
 └── 99-Archive/                        # Confirmed cold memories (searchable & auto-revivable)
 ```
 
----
+</details>
 
-## CLI Reference (`scripts/memory_tool.py`)
+<details>
+<summary><strong>CLI commands (<code>scripts/memory_tool.py</code>)</strong> (click to expand)</summary>
 
 ```bash
 python scripts/memory_tool.py init                          # Seed dual-card vault templates
@@ -140,9 +226,9 @@ python scripts/memory_tool.py index-status                  # Check optional mod
 python scripts/memory_tool.py fb-mute-trigger <rel> <word>  # Suppress a noisy trigger for one note
 python scripts/memory_tool.py fb-mute-edge <src> <dst>      # Mute a 1-hop wikilink edge without editing MD
 python scripts/memory_tool.py fb-ban-query <rel> "<phrase>" # Add a semantic negative anchor for a note
-python scripts/memory_tool.py fb-rules                      # List explicit flashback correction rules
+python scripts/memory_tool.py fb-rules                      # List explicit recall correction rules
 python scripts/memory_tool.py fb-unmute <rule_id>           # Undo any correction rule by ID
-python scripts/memory_tool.py fb-report --days 7            # Weekly flashback hygiene report
+python scripts/memory_tool.py fb-report --days 7            # Weekly recall hygiene report
 python scripts/memory_tool.py fb-reset-stats                # Reset implicit cooldown stats
 python scripts/memory_tool.py rank                          # Show effective heat table
 python scripts/memory_tool.py touch "99-Archive/foo.md"     # Refresh recency (2x auto-revives)
@@ -153,27 +239,7 @@ python scripts/memory_tool.py commit "memo: sync"           # Commit local Git s
 python scripts/memory_tool.py pack-backup                   # Create zip backup (+ GEMINI.md)
 ```
 
----
-
-## Governance Templates & On-Demand Audit (`templates/` & `references/`)
-
-After running `python scripts/install.py`, both `references/` and `templates/` are copied into `~/.gemini/config/plugins/agy-hippocampus/`:
-
-- `references/rule-self-audit.md` — On-demand weekly/upgrade rule self-audit specification (`LOCK / PACT / FLEX` locks, objective evidence bar, whitelist-abstracted blind review, 5 explicit anti-bureaucracy non-goals).
-- `templates/GEMINI.tier0.example.md` — De-personalized Tier 0 always-on governance baseline ready to adapt into `~/.gemini/config/GEMINI.md`.
-- `templates/skills-index.example.md` — Tier 2 cold-shelf catalog template (keep outside auto-scanned roots, e.g. `~/.agents/skills-vault/skills-index.md`).
-- `templates/weekly-audit-sidecar.example.json` — Least-privilege weekly automation config granting only `read_file` to `GEMINI.md` and `references/rule-self-audit.md` (physically blocking unauthorized rule edits).
-
----
-
-## Recommended Antigravity Automations
-
-Create two scheduled tasks in Antigravity's **Automations** panel (or adapt `templates/weekly-audit-sidecar.example.json`):
-
-1. **Nightly Sleep Consolidation (Daily 23:00)**
-   > Activate the `agy-hippocampus` skill: run `memory_tool.py inbox-dump`, consolidate **local private ground truth** (environment/tool quirks, personal preferences, corrections, and project progress — skip generic coding platitudes) by semantic topic into `01-Profile/`, `02-Projects/` (with `summary` & `aliases`), and `03-Decisions/` without modifying `00-Core.md`. Log recurring user habits via `candidate-record`, run `candidate-gc` and `build-radar --top 5`, write `04-Daily/YYYY-MM-DD.md`, then run `inbox-clear`, `commit`, and `pack-backup`.
-2. **Weekly Review, Flashback Hygiene & Read-Only Rule Self-Audit (Sunday 23:30)**
-   > Activate the `agy-hippocampus` skill: run `memory_tool.py decay` (dry-run only — never auto-archive unconfirmed active projects), `candidate-gc`, `candidate-list --status ready`, and `fb-report --days 7`. Read `references/rule-self-audit.md` and `GEMINI.md` under read-only permission to audit `FLEX` rules against objective evidence (stay silent if none; emit <= 3 prescriptions in the weekly report; never edit rules directly). Finish with `build-radar --top 5`, `core-check`, and `commit`.
+</details>
 
 ---
 
@@ -187,6 +253,6 @@ python -m unittest discover -s tests -v
 
 ## Credits & License
 
-Hook state-machine patterns (read-only SQLite subagent/checkpoint detection, single-shot flashback deduplication, and sharded fail-open runtime) were inspired by [SparkBubble/agy-soul](https://github.com/SparkBubble/agy-soul).
+Hook state-machine patterns (read-only SQLite subagent/checkpoint detection, single-shot recall deduplication, and sharded fail-open runtime) were inspired by [SparkBubble/agy-soul](https://github.com/SparkBubble/agy-soul).
 
 Released under the [MIT License](./LICENSE).

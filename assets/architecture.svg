@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 680" width="1280" height="680" role="img" aria-label="Night Index Three-Loop Architecture: Daytime Hooks, Nightly Consolidation, and Split Weekly Read-Only Rule Review">
+  <defs>
+    <linearGradient id="archBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090D16"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <pattern id="archGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1"/>
+    </pattern>
+    <marker id="arrowIndigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#818CF8"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#F59E0B"/>
+    </marker>
+    <marker id="arrowEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#10B981"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1280" height="680" rx="20" fill="url(#archBg)"/>
+  <rect width="1280" height="680" rx="20" fill="url(#archGrid)"/>
+  <rect x="0.75" y="0.75" width="1278.5" height="678.5" rx="19.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="44" y="48" fill="#F8FAFC" font-family="'Segoe UI', -apple-system, sans-serif" font-size="24" font-weight="700">Night Index · Three-Cadence Architecture</text>
+  <text x="44" y="72" fill="#94A3B8" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14">Fast hook-driven recall by day · Private-truth curation by night · Physically read-only rule review each week</text>
+
+  <!-- ================= BAND 1: DAYTIME HOOKS ================= -->
+  <rect x="36" y="94" width="1208" height="174" rx="14" fill="#111A2E" stroke="#6366F1" stroke-opacity="0.35" stroke-width="1.2"/>
+  <rect x="52" y="108" width="238" height="24" rx="6" fill="#6366F1" fill-opacity="0.20"/>
+  <text x="64" y="124" fill="#A5B4FC" font-family="'Cascadia Code', Consolas, monospace" font-size="12" font-weight="700">1. DAYTIME · ZERO-DAEMON HOOKS</text>
+  <text x="310" y="124" fill="#64748B" font-family="'Segoe UI', sans-serif" font-size="12.5">Fail-open · Subagent / Swarm skipped · KV-cache friendly (invocationNum &gt; 0 = 0 I/O)</text>
+
+  <!-- Day Box 1 -->
+  <rect x="52" y="144" width="346" height="108" rx="10" fill="#0B1220" stroke="#334155" stroke-width="1"/>
+  <text x="68" y="169" fill="#E2E8F0" font-family="'Cascadia Code', Consolas, monospace" font-size="14" font-weight="700">SessionStart</text>
+  <text x="68" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Locked 00-Core.md (≤ 800 chars)</text>
+  <text x="68" y="213" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Auto Top-5 00-Radar.md</text>
+  <text x="68" y="233" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="13">• 48h cross-session working memory</text>
+
+  <!-- Arrow 1->2 -->
+  <line x1="402" y1="198" x2="452" y2="198" stroke="#818CF8" stroke-width="2" marker-end="url(#arrowIndigo)"/>
+
+  <!-- Day Box 2 -->
+  <rect x="462" y="144" width="368" height="108" rx="10" fill="#0B1220" stroke="#818CF8" stroke-opacity="0.5" stroke-width="1.2"/>
+  <text x="478" y="169" fill="#A5B4FC" font-family="'Cascadia Code', Consolas, monospace" font-size="14" font-weight="700">PreInvocation</text>
+  <text x="478" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Tier 1 (0ms): exact alias / decision hit</text>
+  <text x="478" y="213" fill="#FCD34D" font-family="'Segoe UI', sans-serif" font-size="13">• Tier 2: 1-line bookmarks (#Lstart-Lend)</text>
+  <text x="478" y="233" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="13">• /compact self-heal + stat-gated delta sync</text>
+
+  <!-- Arrow 2->3 -->
+  <line x1="834" y1="198" x2="884" y2="198" stroke="#818CF8" stroke-width="2" marker-end="url(#arrowIndigo)"/>
+
+  <!-- Day Box 3 -->
+  <rect x="894" y="144" width="334" height="108" rx="10" fill="#0B1220" stroke="#334155" stroke-width="1"/>
+  <text x="910" y="169" fill="#E2E8F0" font-family="'Cascadia Code', Consolas, monospace" font-size="14" font-weight="700">Stop (Single Shared Process)</text>
+  <text x="910" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Sharded 98-Inbox/YYYY-MM-DD/ capture</text>
+  <text x="910" y="213" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Settle bookmark hit / miss (3x → 30d cool)</text>
+  <text x="910" y="233" fill="#6EE7B7" font-family="'Segoe UI', sans-serif" font-size="13">• scratch/_disposable/ leftover reminder</text>
+
+  <!-- ================= BAND 2: NIGHTLY CONSOLIDATION ================= -->
+  <rect x="36" y="286" width="1208" height="156" rx="14" fill="#171625" stroke="#F59E0B" stroke-opacity="0.35" stroke-width="1.2"/>
+  <rect x="52" y="300" width="280" height="24" rx="6" fill="#F59E0B" fill-opacity="0.18"/>
+  <text x="64" y="316" fill="#FCD34D" font-family="'Cascadia Code', Consolas, monospace" font-size="12" font-weight="700">2. NIGHTLY (23:00) · MEMORY CURATION</text>
+  <text x="350" y="316" fill="#64748B" font-family="'Segoe UI', sans-serif" font-size="12.5">Store private local ground truth models can't guess — skip generic coding platitudes</text>
+
+  <!-- Night Box 1 -->
+  <rect x="52" y="336" width="278" height="90" rx="10" fill="#0D121F" stroke="#334155" stroke-width="1"/>
+  <text x="68" y="361" fill="#FCD34D" font-family="'Cascadia Code', Consolas, monospace" font-size="13.5" font-weight="700">98-Inbox/ Shards</text>
+  <text x="68" y="384" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">Denoised user turns &amp;</text>
+  <text x="68" y="404" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="13">conclusions per window</text>
+
+  <line x1="334" y1="381" x2="384" y2="381" stroke="#F59E0B" stroke-width="2" marker-end="url(#arrowAmber)"/>
+
+  <!-- Night Box 2 -->
+  <rect x="394" y="336" width="424" height="90" rx="10" fill="#0D121F" stroke="#F59E0B" stroke-opacity="0.45" stroke-width="1.2"/>
+  <text x="410" y="361" fill="#F8FAFC" font-family="'Cascadia Code', Consolas, monospace" font-size="13.5" font-weight="700">Obsidian Vault (Markdown + Git)</text>
+  <text x="410" y="384" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Topic updates → 02-Projects/, 03-Decisions/, 04-Daily/</text>
+  <text x="410" y="404" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="13">• Habits → core-candidates.json (≥2d &amp; ≥2 sessions → ask)</text>
+
+  <line x1="822" y1="381" x2="872" y2="381" stroke="#F59E0B" stroke-width="2" marker-end="url(#arrowAmber)"/>
+
+  <!-- Night Box 3 -->
+  <rect x="882" y="336" width="346" height="90" rx="10" fill="#0D121F" stroke="#334155" stroke-width="1"/>
+  <text x="898" y="361" fill="#E2E8F0" font-family="'Cascadia Code', Consolas, monospace" font-size="13.5" font-weight="700">Derived Cache &amp; Backup</text>
+  <text x="898" y="384" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Rebuild 00-Radar.md + optional ONNX SQLite</text>
+  <text x="898" y="404" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="13">• Git snapshot + portable zip (00-Core untouched)</text>
+
+  <!-- ================= BAND 3: WEEKLY SPLIT AUDIT ================= -->
+  <rect x="36" y="460" width="1208" height="168" rx="14" fill="#0D1C1B" stroke="#10B981" stroke-opacity="0.35" stroke-width="1.2"/>
+  <rect x="52" y="474" width="406" height="24" rx="6" fill="#10B981" fill-opacity="0.18"/>
+  <text x="64" y="490" fill="#6EE7B7" font-family="'Cascadia Code', Consolas, monospace" font-size="12" font-weight="700">3. WEEKLY (SUNDAY) · SEPARATED WRITE VS. READ-ONLY</text>
+  <text x="476" y="490" fill="#64748B" font-family="'Segoe UI', sans-serif" font-size="12.5">Least-privilege split ensures the rule auditor physically cannot edit rules</text>
+
+  <!-- Weekly Left Box (Memory Review - Write to Vault Only) -->
+  <rect x="52" y="510" width="522" height="102" rx="10" fill="#0A1419" stroke="#334155" stroke-width="1"/>
+  <text x="68" y="535" fill="#FCD34D" font-family="'Cascadia Code', Consolas, monospace" font-size="13.5" font-weight="700">Job A · Weekly Memory Review (Vault Write Only)</text>
+  <text x="68" y="559" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• decay (dry-run only), candidate-gc, fb-report --days 7, build-radar, commit</text>
+  <text x="68" y="579" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Exports evidence digest → 04-Daily/weekly-evidence-YYYY-WXX.md</text>
+  <text x="68" y="599" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="12.5">Permission boundary: NO access to ~/.gemini/config/GEMINI.md</text>
+
+  <!-- Dashed Security Boundary + Arrow -->
+  <line x1="600" y1="506" x2="600" y2="616" stroke="#10B981" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="578" y1="561" x2="634" y2="561" stroke="#10B981" stroke-width="2" marker-end="url(#arrowEmerald)"/>
+
+  <!-- Weekly Right Box (Rule Review - Strictly Read-Only) -->
+  <rect x="644" y="510" width="584" height="102" rx="10" fill="#0A1816" stroke="#10B981" stroke-opacity="0.55" stroke-width="1.2"/>
+  <text x="660" y="535" fill="#6EE7B7" font-family="'Cascadia Code', Consolas, monospace" font-size="13.5" font-weight="700">Job B · Weekly Rule Review (Strictly Read-Only)</text>
+  <text x="660" y="559" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Reads ONLY: GEMINI.md + rule-self-audit.md + 04-Daily/ (zero write grants)</text>
+  <text x="660" y="579" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Enforces LOCK (immutable) · PACT (intent kept) · FLEX (retirable on evidence)</text>
+  <text x="660" y="599" fill="#A7F3D0" font-family="'Segoe UI', sans-serif" font-size="12.5">Zero triggers ≠ useless (Fire-Hydrant Rule) · Emits ≤ 3 proposals for user approval</text>
+
+  <!-- Bottom Footnote -->
+  <text x="640" y="657" text-anchor="middle" fill="#64748B" font-family="'Cascadia Code', Consolas, monospace" font-size="12">Source of truth: plain Obsidian Markdown + Git  ·  Derived index (98-Inbox/runtime/semantic_index.sqlite) excluded from VCS &amp; backups</text>
+</svg>

@@ -1,0 +1,24 @@
+{
+  "builtin": "schedule",
+  "args": [
+    "CRON_TZ=UTC 40 23 * * 0",
+    "--reuse-conversation",
+    "agentapi",
+    "new-conversation",
+    "--",
+    "Run strictly read-only Night Index Rule Review (v3.0): 1) Read `~/.gemini/config/plugins/night-index/references/rule-self-audit.md` and `~/.gemini/config/GEMINI.md`. 2) Read the latest `04-Daily/weekly-evidence-*.md` and recent 7-30 days of `04-Daily/YYYY-MM-DD.md` notes under `/path/to/NightIndex/04-Daily` as your sole objective evidence source. 3) Strictly enforce LOCK/PACT/FLEX protection locks and the objective evidence bar (zero triggers != useless; never weaken LOCK or alter PACT intent; never rely on self-assessment). 4) Stay silent if no evidenced issue exists; otherwise emit <= 3 concise prescriptions in your reply for item-by-item user approval. You have NO write permissions and must NEVER attempt to edit rules or vault files."
+  ],
+  "restart_policy": "always",
+  "display_name": "Night Index · Weekly Rule Review (Read-Only)",
+  "description": "Physically read-only weekly review of FLEX workflow rules against 04-Daily evidence logs (zero write grants).",
+  "agent_permissions": {
+    "workspace_uris": [
+      "file:///path/to/NightIndex"
+    ],
+    "access_grants": [
+      "read_file(~/.gemini/config/GEMINI.md)",
+      "read_file(~/.gemini/config/plugins/night-index/references/rule-self-audit.md)",
+      "read_file(/path/to/NightIndex/04-Daily)"
+    ]
+  }
+}

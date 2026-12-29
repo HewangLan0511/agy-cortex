@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Shared utilities for agy-hippocampus v2.0 hooks:
-- Cross-platform vault resolution ($AGY_MEMORY_VAULT or ~/AgyMemory)
+"""Shared utilities for Night Index (night-index v3.0) hooks:
+- Cross-platform vault resolution ($NIGHT_INDEX_VAULT, legacy $AGY_MEMORY_VAULT, ~/NightIndex, or existing ~/AgyMemory)
 - Dual-card anti-bloat surface memory (00-Core.md locked + 00-Radar.md auto Top-N, legacy fallback)
 - L1 sliding 48h cross-session working memory with progressive temporal resolution
 - Sharded 98-Inbox/YYYY-MM-DD/<convId>.jsonl reader (backward compatible with flat files)
@@ -25,10 +25,15 @@ from typing import Any
 
 
 def get_vault_dir() -> Path:
-    env_val = os.environ.get("AGY_MEMORY_VAULT", "").strip()
-    if env_val:
-        return Path(env_val).expanduser()
-    return Path.home() / "AgyMemory"
+    for var in ("NIGHT_INDEX_VAULT", "AGY_MEMORY_VAULT"):
+        env_val = os.environ.get(var, "").strip()
+        if env_val:
+            return Path(env_val).expanduser()
+    preferred = Path.home() / "NightIndex"
+    legacy = Path.home() / "AgyMemory"
+    if not preferred.exists() and legacy.exists():
+        return legacy
+    return preferred
 
 
 VAULT_DIR = get_vault_dir()
@@ -463,15 +468,15 @@ def load_impressions_text(reason: str = "start") -> tuple[str, str]:
 
     if reason == "compact":
         header = (
-            "[AGY Hippocampus · Core & Radar Re-anchored After /compact]\n"
+            "[Night Index · Core & Radar Re-anchored After /compact]\n"
             f"Context compaction detected. Re-anchored locked core card & dynamic radar from {VAULT_DIR}.\n\n"
         )
         return header + content, digest
 
     header = (
-        "[AGY Hippocampus · Core & Radar Loaded]\n"
+        "[Night Index · Core & Radar Loaded]\n"
         f"Below are the locked core card and Top-N active project radar (local vault: {VAULT_DIR}). "
-        "Do not recite them unprompted; read deeper notes on demand via flashback clues or memory_tool.py search.\n\n"
+        "Do not recite them unprompted; read deeper notes on demand via recall bookmarks or memory_tool.py search.\n\n"
     )
     out = header + content
     ready_hint = _load_ready_candidates_hint(max_items=2)
@@ -707,10 +712,10 @@ def load_working_memory(
         return "", latest_ts
 
     if mode == "delta":
-        header = "[AGY Hippocampus · Live Cross-Session Delta Sync]\n"
+        header = "[Night Index · Live Cross-Session Delta Sync]\n"
     else:
         header = (
-            "[AGY Hippocampus · Working Memory (Recent 48h Cross-Session Activity)]\n"
+            "[Night Index · Working Memory (Recent 48h Cross-Session Activity)]\n"
             "Recent activity from other windows (regardless of project archive status):\n"
         )
     return header + "\n".join(lines), latest_ts

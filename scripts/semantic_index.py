@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Optional offline semantic index, explicit [[wikilink]] graph & feedback engine for agy-hippocampus (v2.3).
+"""Optional offline semantic index, explicit [[wikilink]] graph & feedback engine for Night Index (v3.0).
 
 Design principles:
-- Markdown vault ($AGY_MEMORY_VAULT or ~/AgyMemory) remains the sole source of truth.
+- Markdown vault ($NIGHT_INDEX_VAULT, legacy $AGY_MEMORY_VAULT, ~/NightIndex, or ~/AgyMemory) remains the sole source of truth.
 - Explicit user correction rules live in plain-text JSON (01-Profile/flashback-rules.json),
   so they are Git-versioned, auditable, reversible, and backed up with zero binaries.
 - Derived SQLite index lives under 98-Inbox/runtime/semantic_index.sqlite
   (automatically excluded from Git history and portable zip backups), holding section vectors,
   explicit [[wikilink]] edges, compiled negative-anchor vectors, and implicit feedback stats.
 - Bring-Your-Own-Model (BYOM): drop any standard ONNX sentence-embedding model
-  (model.onnx + tokenizer.json) into $AGY_EMBED_MODEL_DIR or <plugin>/models/.
-  No model binaries are bundled; no daemon or network access at runtime.
+  (model.onnx + tokenizer.json) into $NIGHT_INDEX_EMBED_MODEL_DIR (or legacy $AGY_EMBED_MODEL_DIR)
+  or <plugin>/models/. No model binaries are bundled; no daemon or network access at runtime.
 - Section-level chunking (by `##` / `###` headings) tracks exact 1-indexed line ranges
   (`line_start`, `line_end`) and canonical `sec_idx` so wikilinks always point to section 0.
 - Strict Fail-Open: missing model, optional packages, or index silently degrades to
-  empty results so core zero-dependency keyword/alias features keep working seamlessly.
+  empty results so core Python-stdlib keyword/alias features keep working seamlessly.
 - 1-hop association lookup (get_related_entries) is pure read-only SQLite (<2ms)
   and never imports numpy/onnxruntime.
 """
@@ -51,8 +51,9 @@ WHITESPACE_RE = re.compile(r"\s+")
 
 GENERIC_TAGS = {
     "project", "projects", "plugin", "plugins", "antigravity", "hippocampus",
-    "decisions", "decision", "profile", "archive", "archived", "task",
-    "note", "notes", "local", "windows", "macos", "linux", "python", "node", "git",
+    "night-index", "nightindex", "decisions", "decision", "profile", "archive",
+    "archived", "task", "note", "notes", "local", "windows", "macos", "linux",
+    "python", "node", "git",
 }
 
 MAX_NEIGHBORS_PER_DOC = 5
@@ -121,10 +122,15 @@ CREATE INDEX IF NOT EXISTS idx_fb_stats_rel ON flashback_stats(rel_path);
 
 
 def default_vault_dir() -> Path:
-    env_vault = os.environ.get("AGY_MEMORY_VAULT", "").strip()
-    if env_vault:
-        return Path(env_vault).expanduser()
-    return Path.home() / "AgyMemory"
+    for var in ("NIGHT_INDEX_VAULT", "AGY_MEMORY_VAULT"):
+        env_vault = os.environ.get(var, "").strip()
+        if env_vault:
+            return Path(env_vault).expanduser()
+    preferred = Path.home() / "NightIndex"
+    legacy = Path.home() / "AgyMemory"
+    if not preferred.exists() and legacy.exists():
+        return legacy
+    return preferred
 
 
 def default_index_path(vault_dir: Path | None = None) -> Path:
@@ -215,14 +221,16 @@ def resolve_model_paths() -> tuple[Path, Path, Path] | None:
     """Locate user-supplied ONNX embedding model directory (read-only).
 
     Search order:
-    1. $AGY_EMBED_MODEL_DIR
+    1. $NIGHT_INDEX_EMBED_MODEL_DIR (or legacy $AGY_EMBED_MODEL_DIR)
     2. <plugin_root>/models/
     Returns (model_dir, model_onnx_path, tokenizer_json_path) or None.
     """
     candidates: list[Path] = []
-    env_dir = os.environ.get("AGY_EMBED_MODEL_DIR", "").strip()
-    if env_dir:
-        candidates.append(Path(env_dir).expanduser())
+    for var in ("NIGHT_INDEX_EMBED_MODEL_DIR", "AGY_EMBED_MODEL_DIR"):
+        env_dir = os.environ.get(var, "").strip()
+        if env_dir:
+            candidates.append(Path(env_dir).expanduser())
+            break
     candidates.append(Path(__file__).resolve().parent.parent / "models")
 
     for d in candidates:
@@ -238,9 +246,10 @@ def resolve_model_paths() -> tuple[Path, Path, Path] | None:
 
 
 def resolve_query_prefix(model_dir: Path | None) -> str:
-    """Resolve optional retrieval query prefix via $AGY_EMBED_QUERY_PREFIX or model-name heuristics."""
-    if "AGY_EMBED_QUERY_PREFIX" in os.environ:
-        return os.environ["AGY_EMBED_QUERY_PREFIX"]
+    """Resolve optional retrieval query prefix via $NIGHT_INDEX_EMBED_QUERY_PREFIX (or legacy $AGY_EMBED_QUERY_PREFIX) or model heuristics."""
+    for var in ("NIGHT_INDEX_EMBED_QUERY_PREFIX", "AGY_EMBED_QUERY_PREFIX"):
+        if var in os.environ:
+            return os.environ[var]
     if model_dir is None:
         return ""
     hint = str(model_dir).lower()
@@ -254,10 +263,11 @@ def resolve_query_prefix(model_dir: Path | None) -> str:
 
 
 def resolve_pooling(model_dir: Path | None) -> str:
-    """Resolve pooling mode ('cls' or 'mean') via $AGY_EMBED_POOLING or model-name heuristics."""
-    env_pool = os.environ.get("AGY_EMBED_POOLING", "").strip().lower()
-    if env_pool in ("cls", "mean"):
-        return env_pool
+    """Resolve pooling mode ('cls' or 'mean') via $NIGHT_INDEX_EMBED_POOLING (or legacy $AGY_EMBED_POOLING) or model heuristics."""
+    for var in ("NIGHT_INDEX_EMBED_POOLING", "AGY_EMBED_POOLING"):
+        env_pool = os.environ.get(var, "").strip().lower()
+        if env_pool in ("cls", "mean"):
+            return env_pool
     if model_dir is not None:
         hint = str(model_dir).lower()
         if any(k in hint for k in ("e5", "minilm", "mpnet", "gte")):

@@ -2,7 +2,7 @@
 
 > **When to read**: Load on demand during weekly review automation, after major model upgrades, or when the user explicitly requests a rule audit. Never inject this full contract into always-on prompts.
 >
-> **Guiding principle**: *Memory stores what no model can guess; guardrails prevent mistakes you cannot afford; self-audit retires constraints you no longer need.*
+> **Guiding principle**: *Keep what models can't learn. Guard what you can't afford to break. Rethink what stronger models no longer need.*
 
 ---
 
@@ -11,7 +11,9 @@
 Periodically identify rules that needlessly constrain stronger models, waste turns, or contradict each other, while strictly protecting safety guardrails and explicit user contracts.
 
 - **Advisory only**: The auditor may diagnose and propose changes, but must **never** autonomously edit, disable, or downgrade any rule or hook.
-- **Physical read-only enforcement**: Scheduled audit automations should grant only `read_file` access to global rules (`GEMINI.md`) and `references/rule-self-audit.md` — never `write_file`, `edit_file`, or arbitrary shell access to rule directories.
+- **Separated write vs. read-only boundary**: Split weekly maintenance into two independent automations so the auditor never holds write grants:
+  1. **Weekly Memory Review (`templates/weekly-memory-review-sidecar.example.json`)**: Holds vault write access (`memory_tool.py`, `02-Projects/`, `04-Daily/`), runs `decay` (dry-run), `candidate-gc`, and `fb-report --days 7`, and writes a concise friction & hygiene summary to `04-Daily/weekly-evidence-YYYY-WXX.md`. It does **not** request access to `GEMINI.md`.
+  2. **Weekly Rule Review (`templates/weekly-rule-audit-sidecar.example.json`)**: Strictly **physically read-only** — zero `write_file`, zero `edit_file`, and zero mutating shell commands. It receives `read_file` access **only** to `~/.gemini/config/GEMINI.md`, `references/rule-self-audit.md`, and the vault's `04-Daily/` evidence logs (the past 7–30 days of daily notes and weekly evidence digests), then emits <= 3 evidenced prescriptions in its conversation output for user approval.
 
 ---
 
@@ -34,7 +36,7 @@ Classify every rule clause by mutability, completely orthogonal to loading tier 
 
 ## 3. Trigger Cadence & Audit Scope
 
-- **Cadence**: Piggyback on the existing weekly review automation (inspect the past 7 days of execution logs, looking back up to 30 days when needed), plus on-demand runs after major model upgrades, major rule overhauls, or explicit user requests. Stay silent when no evidenced issue exists.
+- **Cadence**: Run as a dedicated, strictly read-only weekly automation right after weekly memory review writes `04-Daily/weekly-evidence-YYYY-WXX.md` (inspecting the past 7 days of `04-Daily/` notes and weekly evidence digests, looking back up to 30 days when needed), plus on-demand runs after major model upgrades, major rule overhauls, or explicit user requests. Stay silent when no evidenced issue exists.
 - **Scope**: Tier 0 always-on rules (`GEMINI.md`), Tier 1 active skill `description` lines, and overlap between text rules and deterministic hooks (e.g., `scratch/_disposable/` sentinel).
 
 ---

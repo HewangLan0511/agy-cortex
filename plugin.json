@@ -1,8 +1,8 @@
 {
-  "name": "agy-hippocampus",
-  "displayName": "AGY Hippocampus",
-  "version": "2.4.0",
-  "description": "Zero-dependency, local-first Obsidian memory & agent governance hub (v2.4) for Google Antigravity: anti-bloat dual cards (locked 00-Core + Top-5 00-Radar), deterministic core-growth pool, 48h live working memory, two-tier bookmark flashbacks (#Lstart-Lend) + 3-layer feedback loop, zero-extra-process scratch/_disposable sentinel, Tier 0/1/2 skill layering templates, and physically read-only LOCK/PACT/FLEX rule self-audit.",
+  "name": "night-index",
+  "displayName": "Night Index",
+  "version": "3.0.0",
+  "description": "Local-first memory & read-only rule review for Google Antigravity (v3.0): locked 00-Core + Top-5 00-Radar, 48h live working memory, recall by reference (#Lstart-Lend bookmarks) with 3-layer feedback loop, disposable-artifact sentinel, and LOCK/PACT/FLEX rule self-audit. Python stdlib by default, Obsidian-compatible, no daemon, no MCP server required.",
   "suggestedPrompts": [
     "Search my cross-project memory for previous architectural decisions",
     "Record a new preference candidate in the observation pool",

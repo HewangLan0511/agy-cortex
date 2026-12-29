@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automated end-to-end test suite for agy-hippocampus v2.4 (stdlib unittest only)."""
+"""Automated end-to-end test suite for Night Index (night-index v3.0, stdlib unittest only)."""
 
 from __future__ import annotations
 
@@ -40,12 +40,15 @@ def run_script(
     )
 
 
-class TestAgyHippocampusV2(unittest.TestCase):
+class TestNightIndexV3(unittest.TestCase):
     def setUp(self) -> None:
         self._td = tempfile.TemporaryDirectory()
         self.tmp = Path(self._td.name)
         self.vault = self.tmp / "vault"
-        self.env = dict(os.environ, AGY_MEMORY_VAULT=str(self.vault))
+        self.env = dict(os.environ, NIGHT_INDEX_VAULT=str(self.vault))
+        self.env.pop("AGY_MEMORY_VAULT", None)
+        self.env.pop("NIGHT_INDEX_DISPOSABLE_SENTINEL", None)
+        self.env.pop("AGY_DISPOSABLE_SENTINEL", None)
         run_script("memory_tool.py", ["init"], env=self.env)
 
     def tearDown(self) -> None:
@@ -54,19 +57,32 @@ class TestAgyHippocampusV2(unittest.TestCase):
     def test_manifests_valid_json(self) -> None:
         plugin = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))
         hooks = json.loads((REPO_ROOT / "hooks.json").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["name"], "agy-hippocampus")
-        self.assertEqual(plugin["version"], "2.4.0")
-        self.assertIn("SessionStart", hooks["agy-hippocampus"])
-        self.assertIn("PreInvocation", hooks["agy-hippocampus"])
-        self.assertIn("Stop", hooks["agy-hippocampus"])
+        self.assertEqual(plugin["name"], "night-index")
+        self.assertEqual(plugin["displayName"], "Night Index")
+        self.assertEqual(plugin["version"], "3.0.0")
+        self.assertIn("SessionStart", hooks["night-index"])
+        self.assertIn("PreInvocation", hooks["night-index"])
+        self.assertIn("Stop", hooks["night-index"])
+        self.assertTrue((REPO_ROOT / "skills" / "night-index" / "SKILL.md").is_file())
         self.assertTrue((REPO_ROOT / "references" / "rule-self-audit.md").is_file())
         self.assertTrue((REPO_ROOT / "templates" / "GEMINI.tier0.example.md").is_file())
         self.assertTrue((REPO_ROOT / "templates" / "skills-index.example.md").is_file())
-        weekly = json.loads((REPO_ROOT / "templates" / "weekly-audit-sidecar.example.json").read_text(encoding="utf-8"))
-        grants = weekly["agent_permissions"]["access_grants"]
-        self.assertTrue(any("read_file" in g and "GEMINI.md" in g for g in grants))
-        self.assertFalse(any("write_file" in g and "GEMINI.md" in g for g in grants))
-        self.assertFalse(any("edit_file" in g for g in grants))
+
+        # Separated weekly automations: memory review writes vault (no GEMINI.md), rule review is strictly read-only
+        mem_weekly = json.loads(
+            (REPO_ROOT / "templates" / "weekly-memory-review-sidecar.example.json").read_text(encoding="utf-8")
+        )
+        mem_grants = mem_weekly["agent_permissions"]["access_grants"]
+        self.assertFalse(any("GEMINI.md" in g for g in mem_grants))
+
+        audit_weekly = json.loads(
+            (REPO_ROOT / "templates" / "weekly-rule-audit-sidecar.example.json").read_text(encoding="utf-8")
+        )
+        audit_grants = audit_weekly["agent_permissions"]["access_grants"]
+        self.assertTrue(any("read_file" in g and "GEMINI.md" in g for g in audit_grants))
+        self.assertTrue(any("read_file" in g and "rule-self-audit.md" in g for g in audit_grants))
+        self.assertTrue(any("read_file" in g and "04-Daily" in g for g in audit_grants))
+        self.assertFalse(any(g.startswith("write_file") or g.startswith("edit_file") or g.startswith("command(") for g in audit_grants))
 
     def test_session_start_dual_card_working_memory_and_subagent(self) -> None:
         # Seed a recent sharded inbox entry from another window
@@ -150,7 +166,7 @@ class TestAgyHippocampusV2(unittest.TestCase):
             ).stdout
         )
         msg = r_fb["injectSteps"][0]["systemMessage"]["systemMessage"]
-        self.assertIn("Flashback", msg)
+        self.assertIn("Direct Recall", msg)
         self.assertIn("Quantum Router", msg)
         self.assertIn("Redis", msg)
 
@@ -425,7 +441,7 @@ class TestAgyHippocampusV2(unittest.TestCase):
         )
 
         # Ensure no local model is picked up in CI / clean user machine
-        clean_env = dict(self.env, AGY_EMBED_MODEL_DIR=str(self.tmp / "no-model"))
+        clean_env = dict(self.env, NIGHT_INDEX_EMBED_MODEL_DIR=str(self.tmp / "no-model"))
 
         # build-radar skips expired project and succeeds without a model
         radar_out = run_script("memory_tool.py", ["build-radar", "--top", "5"], env=clean_env).stdout
@@ -608,7 +624,7 @@ class TestAgyHippocampusV2(unittest.TestCase):
         self.assertFalse(any(r.startswith("04-Daily/") for r in rels))
 
     def test_v23_two_tier_bookmarks_sec0_and_feedback_loop(self) -> None:
-        clean_env = dict(self.env, AGY_EMBED_MODEL_DIR=str(self.tmp / "no-model"))
+        clean_env = dict(self.env, NIGHT_INDEX_EMBED_MODEL_DIR=str(self.tmp / "no-model"))
 
         # 1. Section chunking tracks exact 1-indexed line_start/line_end and sec_idx
         (self.vault / "02-Projects" / "target-doc.md").write_text(
@@ -685,7 +701,7 @@ class TestAgyHippocampusV2(unittest.TestCase):
         )
         msg1 = r1["injectSteps"][0]["systemMessage"]["systemMessage"]
         self.assertIn("Source Doc", msg1)
-        self.assertIn("Subconscious Cues", msg1)
+        self.assertIn("Reference Bookmarks", msg1)
         self.assertIn("02-Projects/target-doc.md#L", msg1)
 
         # Verify pending_bookmarks recorded for Stop hook settlement
@@ -722,7 +738,7 @@ class TestAgyHippocampusV2(unittest.TestCase):
                     env=clean_env,
                 ).stdout
             )
-            self.assertIn("Subconscious Cues", r_m["injectSteps"][0]["systemMessage"]["systemMessage"])
+            self.assertIn("Reference Bookmarks", r_m["injectSteps"][0]["systemMessage"]["systemMessage"])
             run_script("stop_capture.py", stdin_obj={"conversationId": cid, "isSubagent": False, "transcriptPath": str(tr_miss)}, env=clean_env)
 
         # 4th time: cooled down -> hard hit still fires, wikilink bookmark is suppressed
@@ -735,7 +751,7 @@ class TestAgyHippocampusV2(unittest.TestCase):
         )
         msg_cool = r_cool["injectSteps"][0]["systemMessage"]["systemMessage"]
         self.assertIn("Source Doc", msg_cool)
-        self.assertNotIn("Subconscious Cues", msg_cool)
+        self.assertNotIn("Reference Bookmarks", msg_cool)
 
         # Reset stats restores it
         rst_out = run_script("memory_tool.py", ["fb-reset-stats"], env=clean_env).stdout
@@ -754,7 +770,7 @@ class TestAgyHippocampusV2(unittest.TestCase):
             ).stdout
         )
         sup_msg = r_sup.get("injectSteps", [{}])[0].get("systemMessage", {}).get("systemMessage", "")
-        self.assertNotIn("Memory Flashback", sup_msg)
+        self.assertNotIn("Direct Recall", sup_msg)
         self.assertNotIn("Source Doc", sup_msg)
 
         # Unmute restores trigger (100% reversible)
@@ -783,7 +799,7 @@ class TestAgyHippocampusV2(unittest.TestCase):
         )
         msg_me = r_me["injectSteps"][0]["systemMessage"]["systemMessage"]
         self.assertIn("Source Doc", msg_me)
-        self.assertNotIn("Subconscious Cues", msg_me)
+        self.assertNotIn("Reference Bookmarks", msg_me)
 
         # Ban query & rules listing
         bq_out = run_script("memory_tool.py", ["fb-ban-query", "02-Projects/target-doc.md", "unrelated dinner chat"], env=clean_env).stdout
@@ -792,19 +808,42 @@ class TestAgyHippocampusV2(unittest.TestCase):
         self.assertIn(ed_id, rules_out)
         self.assertIn("unrelated dinner chat", rules_out)
 
-    def test_v24_disposable_sentinel_and_installer_assets(self) -> None:
-        # 1. Verify installer copies references/ and templates/
+    def test_v30_disposable_sentinel_legacy_compat_and_installer(self) -> None:
+        # 1. Verify installer copies references/ & templates/, notices legacy plugin, and cleans it with --cleanup-legacy
         plugins_dir = self.tmp / "plugins_out"
-        run_script(
+        legacy_dir = plugins_dir / "agy-hippocampus"
+        legacy_dir.mkdir(parents=True, exist_ok=True)
+        (legacy_dir / "plugin.json").write_text("{}", encoding="utf-8")
+
+        inst1 = run_script(
             "install.py",
             ["--plugins-dir", str(plugins_dir), "--no-init-vault"],
             env=self.env,
-        )
-        installed = plugins_dir / "agy-hippocampus"
+        ).stdout
+        self.assertIn("--cleanup-legacy", inst1)
+        self.assertTrue(legacy_dir.exists())
+
+        installed = plugins_dir / "night-index"
         self.assertTrue((installed / "references" / "rule-self-audit.md").is_file())
         self.assertTrue((installed / "templates" / "GEMINI.tier0.example.md").is_file())
         self.assertTrue((installed / "templates" / "skills-index.example.md").is_file())
-        self.assertTrue((installed / "templates" / "weekly-audit-sidecar.example.json").is_file())
+        self.assertTrue((installed / "templates" / "weekly-memory-review-sidecar.example.json").is_file())
+        self.assertTrue((installed / "templates" / "weekly-rule-audit-sidecar.example.json").is_file())
+
+        inst2 = run_script(
+            "install.py",
+            ["--plugins-dir", str(plugins_dir), "--no-init-vault", "--cleanup-legacy"],
+            env=self.env,
+        ).stdout
+        self.assertIn("Removed legacy plugin directory", inst2)
+        self.assertFalse(legacy_dir.exists())
+
+        # Legacy AGY_MEMORY_VAULT env fallback still works seamlessly
+        legacy_vault = self.tmp / "legacy_vault"
+        legacy_env = dict(os.environ, AGY_MEMORY_VAULT=str(legacy_vault))
+        legacy_env.pop("NIGHT_INDEX_VAULT", None)
+        run_script("memory_tool.py", ["init"], env=legacy_env)
+        self.assertTrue((legacy_vault / "00-Core.md").is_file())
 
         # 2. Stop hook disposable sentinel boundary suite
         art_dir = self.tmp / "artifact_conv_v24"
@@ -876,10 +915,11 @@ class TestAgyHippocampusV2(unittest.TestCase):
         r_sub = json.loads(run_script("stop_capture.py", stdin_obj=dict(base_ev, isSubagent=True), env=self.env).stdout)
         self.assertEqual(r_sub, {})
 
-        # Opt-out via AGY_DISPOSABLE_SENTINEL=0 -> allow {}
-        off_env = dict(self.env, AGY_DISPOSABLE_SENTINEL="0")
-        r_off = json.loads(run_script("stop_capture.py", stdin_obj=base_ev, env=off_env).stdout)
-        self.assertEqual(r_off, {})
+        # Opt-out via NIGHT_INDEX_DISPOSABLE_SENTINEL=0 and legacy AGY_DISPOSABLE_SENTINEL=0 -> allow {}
+        for var in ("NIGHT_INDEX_DISPOSABLE_SENTINEL", "AGY_DISPOSABLE_SENTINEL"):
+            off_env = dict(self.env, **{var: "0"})
+            r_off = json.loads(run_script("stop_capture.py", stdin_obj=base_ev, env=off_env).stdout)
+            self.assertEqual(r_off, {})
 
         # Corrupted runtime JSON -> recovers cleanly
         rt_file.write_text("{CORRUPT!!!", encoding="utf-8")

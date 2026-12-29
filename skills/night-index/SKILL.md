@@ -1,19 +1,19 @@
 ---
-name: agy-hippocampus
-description: Manage a local-first, Obsidian-compatible cross-project memory vault (default ~/AgyMemory or $AGY_MEMORY_VAULT). Activate when searching past project details, recording preference candidates or decisions, consolidating sharded 98-Inbox, refreshing 00-Radar.md, running half-life decay/archival, or creating portable vault backups.
+name: night-index
+description: Manage a local-first, Obsidian-compatible cross-project memory vault (default ~/NightIndex, $NIGHT_INDEX_VAULT, or legacy $AGY_MEMORY_VAULT / ~/AgyMemory). Activate when searching past project details, recording preference candidates or decisions, consolidating sharded 98-Inbox, refreshing 00-Radar.md, running half-life decay/archival, auditing flashback noise, or creating portable vault backups.
 ---
 
-# AGY Hippocampus (`agy-hippocampus` · v2.4)
+# Night Index (`night-index` · v3.0)
 
-## Vault Structure (`~/AgyMemory` or `$AGY_MEMORY_VAULT`)
+## Vault Structure (`~/NightIndex`, `$NIGHT_INDEX_VAULT`, or legacy `$AGY_MEMORY_VAULT` / `~/AgyMemory`)
 - `00-Core.md`: Locked core card (hard cap <= 800 chars). Auto-loaded on `SessionStart` and `/compact`. Nightly/weekly consolidations must NEVER overwrite it; changes require explicit user approval via the observation pool.
-- `00-Radar.md`: Deterministically generated Top-5 active project radar (`memory_tool.py build-radar --top 5`). Do NOT hand-edit; projects beyond Top 5 stay safely shelved in `02-Projects/` and surface via keyword/alias flashbacks.
+- `00-Radar.md`: Deterministically generated Top-5 active project radar (`memory_tool.py build-radar --top 5`). Do NOT hand-edit; projects beyond Top 5 stay safely shelved in `02-Projects/` and surface automatically via keyword/alias recall.
 - `01-Profile/preferences.md`: Detailed environment, coding habits, and aesthetic preferences (`pinned: true`).
-- `01-Profile/core-candidates.json` (+ auto-rendered `core-candidates.md`): Deterministic observation pool for core-card growth (`observing` -> `ready` after >= 2 distinct days AND >= 2 distinct sessions).
-- `01-Profile/flashback-rules.json`: Plain-text, Git-versioned, 100% reversible explicit correction rules for flashbacks (`suppress_triggers`, `mute_edges`, `negative_anchors`).
+- `01-Profile/core-candidates.json` (+ auto-rendered `core-candidates.md`): Deterministic observation pool for user-approved core-card growth (`observing` -> `ready` after >= 2 distinct days AND >= 2 distinct sessions).
+- `01-Profile/flashback-rules.json`: Plain-text, Git-versioned, 100% reversible explicit correction rules for recall (`suppress_triggers`, `mute_edges`, `negative_anchors`).
 - `02-Projects/<project>.md`: Active project notes with YAML frontmatter (`summary`, `aliases`, `keywords`, `last_touched`, `capability`, `status`, optional `until: YYYY-MM-DD`).
 - `03-Decisions/README.md`: Cross-project architectural decisions and pitfall logs (`pinned: true`, supports inline `[until:YYYY-MM-DD]`).
-- `04-Daily/YYYY-MM-DD.md`: Nightly consolidation logs.
+- `04-Daily/YYYY-MM-DD.md` & `04-Daily/weekly-evidence-YYYY-WXX.md`: Nightly consolidation logs and weekly evidence digests (read-only evidence input for rule review).
 - `98-Inbox/YYYY-MM-DD/<convId8>.jsonl`: Per-conversation sharded denoised conversation snippets captured by the `Stop` hook (archived to `98-Inbox/processed/` after consolidation; 100% compatible with legacy flat `*.jsonl`).
 - `99-Archive/`: Cold memories demoted only after user confirmation (never hard-deleted; still searchable and auto-revivable).
 
@@ -28,11 +28,11 @@ python scripts/memory_tool.py recall "<natural-language clue>"
 python scripts/memory_tool.py rank
 
 # Optional bring-your-own-ONNX semantic index (auto-updated by build-radar; emits INDEX_WARN on errors)
-# PreInvocation uses two-tier recall: 0ms hard hits + 1-line directory bookmarks (#Lstart-Lend) for semantic & wikilinks.
+# PreInvocation uses two-tier recall: 0ms direct hits + 1-line reference bookmarks (#Lstart-Lend) for semantic & wikilinks.
 python scripts/memory_tool.py index-status
 python scripts/memory_tool.py index-build [--force]
 
-# 3-layer reversible flashback correction & weekly hygiene report
+# 3-layer reversible recall correction & weekly hygiene report
 python scripts/memory_tool.py fb-mute-trigger "02-Projects/foo.md" "noisy-word" --reason "false hit"
 python scripts/memory_tool.py fb-mute-edge "02-Projects/a.md" "01-Profile/b.md" --reason "mute 1-hop edge"
 python scripts/memory_tool.py fb-ban-query "02-Projects/foo.md" "unrelated user phrase" --reason "negative anchor"
@@ -73,4 +73,4 @@ python scripts/memory_tool.py pack-backup
 - **Zero-nagging confirmation**: Surface at most 2 `ready` candidates on matching topics or non-urgent chat; if the user ignores them, immediately run `candidate-decide --decision snooze` (7-day quiet period).
 - **No unconfirmed cold archival**: Weekly review runs `memory_tool.py decay` (dry-run) to report stale candidates; never auto-move active projects to `99-Archive/` without user approval.
 - **Never hard-delete**: All demotions go to `99-Archive/` with a Git snapshot.
-- **Disposable artifacts sentinel & read-only rule self-audit (v2.4)**: Put one-off verification screenshots, render previews, and probe scripts in `<artifactDirectoryPath>/scratch/_disposable/` so the shared `Stop` hook reminds once on clean stop to move them to OS Trash / Recycle Bin (disable with `AGY_DISPOSABLE_SENTINEL=0`). During weekly reviews or after major model upgrades, load `references/rule-self-audit.md` on demand (never in always-on prompts) to propose <= 3 evidenced `FLEX`-only rule simplifications without ever auto-editing rules; starter configs live in `templates/`.
+- **Disposable-artifact sentinel & separated read-only rule review (v3.0)**: Put one-off verification screenshots, render previews, and probe scripts in `<artifactDirectoryPath>/scratch/_disposable/` so the shared `Stop` hook reminds once on clean stop to move them to OS Trash / Recycle Bin (disable with `NIGHT_INDEX_DISPOSABLE_SENTINEL=0` or legacy `AGY_DISPOSABLE_SENTINEL=0`). Weekly memory maintenance writes a compact evidence digest into `04-Daily/weekly-evidence-YYYY-WXX.md`; a separate, strictly read-only audit job reads `references/rule-self-audit.md`, `GEMINI.md`, and `04-Daily/` (zero write grants) to propose <= 3 evidenced `FLEX`-only rule simplifications without ever auto-editing rules. Starter configs live in `templates/`.

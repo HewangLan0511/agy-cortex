@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""PreInvocation hook (v2.3):
+"""PreInvocation hook (Night Index v3.0):
 1. Steady-state fast path: invocationNum > 0 -> 0 injection, 0 disk writes (KV-cache friendly).
 2. Subagent guard: skip background subagents / Swarm workers.
 3. /compact self-healing: re-anchor dual cards (00-Core.md + 00-Radar.md) + recent self user turns.
 4. Parallel-session live delta sync: lightweight stat-gated incremental sync of other windows' updates.
-5. Two-tier single-shot deduplicated flashback (respecting optional `until` expiry & feedback rules):
-   - Tier 1 (0ms, hard hits): high-precision keyword/alias & decision-bullet matching
+5. Two-tier single-shot deduplicated recall (respecting optional `until` expiry & feedback rules):
+   - Tier 1 (0ms, direct hits): high-precision keyword/alias & decision-bullet matching
      (generic single-word guards + per-note `suppress_triggers`), injecting concise snippets.
-   - Tier 2 (subconscious bookmarks — directory titles only, NEVER body paragraphs):
+   - Tier 2 (recall by reference — directory titles & line ranges only, NEVER body paragraphs):
      * Optional offline BYOM ONNX section-level semantic recall (for substantive non-chitchat
        queries, filtered by explicit negative anchors & soft implicit-feedback cooldowns).
      * Pure SQLite (<2ms) explicit [[wikilink]] 1-hop neighbor (canonical sec_idx=0,
@@ -49,7 +49,7 @@ STOP_TRIGGERS = {
     "python", "node", "git", "windows", "macos", "linux", "local", "tool", "tools",
     "script", "google", "drive", "upload", "login", "backup", "cache", "update",
     "install", "error", "issue", "debug", "build", "config", "system", "desktop",
-    "model", "antigravity", "hippocampus", "项目", "插件", "记忆", "记录", "决策",
+    "model", "antigravity", "hippocampus", "night-index", "nightindex", "项目", "插件", "记忆", "记录", "决策",
     "备忘", "归档", "笔记", "文件", "问题", "方案", "设置", "配置", "系统",
     "上传", "云盘", "脚本", "清理", "备份", "缓存", "边界", "策略", "优化",
     "报错", "修复", "升级", "安装", "卸载", "登录", "权限", "路径", "目录",
@@ -566,7 +566,7 @@ def run_pre_invocation(event: dict[str, Any]) -> dict[str, Any]:
 
         hard_hits, bookmarks = find_flashbacks(curr_user_input, flashed_set)
         if hard_hits:
-            lines = ["[AGY Hippocampus · Memory Flashback (Single-Shot)]"]
+            lines = ["[Night Index · Direct Recall (Single-Shot)]"]
             for entry_id, label, snippet in hard_hits:
                 flashed_set.add(entry_id)
                 lines.append(f"### {label}\n{snippet}")
@@ -574,7 +574,7 @@ def run_pre_invocation(event: dict[str, Any]) -> dict[str, Any]:
             inject_parts.append("\n\n".join(lines))
 
         if bookmarks:
-            bm_lines = ["[AGY Hippocampus · Subconscious Cues (Directory Titles Only — Ignore If Irrelevant)]"]
+            bm_lines = ["[Night Index · Reference Bookmarks (Titles & Line Ranges Only — Ignore If Irrelevant)]"]
             pending = list(runtime.get("pending_bookmarks") or [])
             pending_keys = {str(x.get("target_key") or "") for x in pending if isinstance(x, dict)}
             for b in bookmarks:

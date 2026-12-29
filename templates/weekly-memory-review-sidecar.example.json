@@ -1,0 +1,24 @@
+{
+  "builtin": "schedule",
+  "args": [
+    "CRON_TZ=UTC 20 23 * * 0",
+    "--reuse-conversation",
+    "agentapi",
+    "new-conversation",
+    "--",
+    "Run weekly Night Index memory review (v3.0): 1) Review this week's 04-Daily/ notes and 02-Projects/ files, deduplicate lessons, fix stale statuses, and keep summary/aliases current. NEVER modify 00-Core.md directly! 2) Run `python ~/.gemini/config/plugins/night-index/scripts/memory_tool.py decay` (dry-run only — NEVER pass --apply without explicit user approval). 3) Run `memory_tool.py candidate-gc`, `memory_tool.py candidate-list --status ready` (surface <= 3 items in the weekly report), and `memory_tool.py fb-report --days 7` to audit recall noise and cooldowns. 4) Write a concise weekly evidence digest to `04-Daily/weekly-evidence-YYYY-WXX.md` summarizing repeated workflow friction, rule conflicts, user corrections, and `fb-report` stats from the past 7 days (input for the separate read-only rule-review automation). 5) Run `memory_tool.py build-radar --top 5`, `core-check`, and `commit`."
+  ],
+  "restart_policy": "always",
+  "display_name": "Night Index · Weekly Memory Review",
+  "description": "Weekly vault curation, recall hygiene, radar refresh, and evidence digest generation (no GEMINI.md access).",
+  "agent_permissions": {
+    "workspace_uris": [
+      "file:///path/to/NightIndex"
+    ],
+    "access_grants": [
+      "command(python ~/.gemini/config/plugins/night-index/scripts/memory_tool.py)",
+      "read_file(/path/to/NightIndex)",
+      "write_file(/path/to/NightIndex)"
+    ]
+  }
+}

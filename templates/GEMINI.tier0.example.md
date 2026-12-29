@@ -1,6 +1,6 @@
 # Tier 0 Engineering & Governance Baseline (Example)
 
-> Copy or adapt into your global `~/.gemini/config/GEMINI.md` alongside `agy-hippocampus`.
+> Copy or adapt into your global `~/.gemini/config/GEMINI.md` alongside `night-index`.
 > Every clause carries an orthogonal protection lock (`[LOCK]`, `[PACT]`, or `[FLEX]`) used by `references/rule-self-audit.md`.
 
 ## Engineering & Efficiency Baseline (Tier 0 · Protection Locks)

@@ -1,89 +1,145 @@
-# `agy-hippocampus` · 海马体本地记忆与轻量治理中枢（v2.4）
+<p align="center">
+  <img src="./assets/hero-banner.zh-CN.svg" alt="夜索引 Night Index — 面向 Google Antigravity 的本地优先记忆与只读规则体检系统" width="100%" />
+</p>
 
-**[English](./README.md)** · 简体中文
+<p align="center">
+  <a href="./README.md">English</a> · <strong>简体中文</strong>
+</p>
 
-面向 **Google Antigravity** 的**零依赖、纯本地优先、原生兼容 Obsidian** 的跨项目记忆与轻量 Agent 治理中枢，围绕一条核心设计哲学构建：
+<h1 align="center">夜索引 · Night Index</h1>
 
-> *记忆负责积累模型无法凭空知道的私有真相，护栏负责守住不能犯的错误，体检负责及时撤掉已经没有必要的限制。*
+<p align="center">
+  <em>模型会升级，你的提示词也该做减法。</em><br/>
+  留下模型无从得知的经验，重新审视它已不需要的约束。
+</p>
 
-在完整人类记忆正向流（**无条件分片捕获 → 48h 实时工作记忆 → 防膨胀双卡 → 确定性底卡成长 → 两档书签闪回与三层闭环纠错 → 私有真相优先的睡眠整理**）的基础上，v2.4 以**零新增进程、零常驻 Token 膨胀**的方式高度合并了 **`scratch/_disposable/` 残留哨兵**、**Tier 0/1/2 技能分层模板**与**物理只读 `LOCK / PACT / FLEX` 规则自我体检机制**。
+<p align="center">
+  面向 <strong>Google Antigravity</strong> 的本地优先记忆与只读规则体检系统：跨会话延续项目上下文，按精确行号书签按需召回，并在每周以物理只读权限帮你找出已经过时的工作流规则。
+</p>
 
 ---
 
-## v2.4 核心特性
+| | |
+| :--- | :--- |
+| **原生集成** | Google Antigravity（`SessionStart` / `PreInvocation` / `Stop` 钩子与定时自动化） |
+| **存储载体** | 纯本地 Markdown + Git（**原生兼容 Obsidian**，完全明文可编辑） |
+| **运行依赖** | **默认仅用 Python 3.10+ 标准库** · 无后台常驻进程 · 零常驻 MCP 工具开销 *（仅可选离线语义召回需 3 个本地 Python 包）* |
+| **可迁移规范** | `LOCK / PACT / FLEX` 规则体检规范与 Tier 0/1/2 技能分层模板 *（可直接借鉴迁移至 Claude Code、Cursor、Codex）* |
 
-- **默认零第三方依赖、零常驻 MCP Token 开销**：核心功能仅使用 Python 3.10+ 标准库（`sqlite3`、`json`、`zipfile`、`pathlib`），无需向量数据库、无需后台常驻进程、无需额外 LLM API Key，也不注册常驻 MCP 工具占用上下文。
-- **防膨胀物理双卡（`00-Core.md` + `00-Radar.md`）**：
-  - **上锁核心底卡 `00-Core.md`（硬红线 ≤ 800 字符）**：只放长期稳定的环境、硬偏好与蒸馏履历；每日/每周自动整理严禁改写，彻底杜绝长期运行后的提示词漂移与膨胀。
-  - **动态近况雷达 `00-Radar.md`（脚本确定性生成 Top 5）**：由 `memory_tool.py build-radar --top 5` 自动刷新；第 6 个及以后的项目安稳退居 `02-Projects/` 书架，不占封面字数，聊到关键词或口语外号时按线索自动闪回。
-  - *100% 向下兼容*：已有 v1 旧版 `00-Impressions.md` 记忆库无需迁移即可自动回退读取。
-- **上锁底卡成长观察池（“AI 听语义 + 脚本做算账”）**：
-  - 夜间整理发现新习惯或新要求时，不直接改 `00-Core.md`，而是调用 `memory_tool.py candidate-record` 记入 `01-Profile/core-candidates.json`（自动渲染可读视图 `core-candidates.md`），区分 4 大类（表达/排错/工程/协作）、作用域（`global`/`project`）与动作（`add`/`revise`）。
-  - **防刷票与零打扰铁律**：严格要求**跨天且跨会话 ≥ 2 次**才自动晋升 `ready`；单次随口提及满 21 天淡忘、否决冷却 60 天、呈报不搭茬自动静默 7 天绝不追问、活跃池上限 15 条，并用 `core-check` 强校验 800 字符红线。
-- **正向数据流 & 48h 实时工作记忆**：
-  - **按会话分片收件箱（`98-Inbox/YYYY-MM-DD/<convId8>.jsonl`）**：`Stop` Hook 按窗口分片写入，彻底消除多窗口并发写冲突（完全兼容旧平铺 `*.jsonl`）。
-  - **越近越细滑动窗口**：`SessionStart` 兼读 `98-Inbox/` 与 `98-Inbox/processed/`（跨过 23:00 整理不断层），重用户原话轻 AI 客套：`<2h` 高清、`2~24h` 摘要、`24~48h` 极简兜底（总预算 ≤ 700 字）。
-  - **并行老窗口热同步**：`PreInvocation` 仅通过轻量 `stat` 检测 mtime 变化，只在其他窗口有新动态时增量注入一次；无变化及稳态工具循环（`invocationNum > 0`）保持 **0 注入、0 写盘**，完整保护 KV Cache。
-  - **`/compact` 自愈 + 原话兜底**：检测到上下文压缩检查点后自动重锚双卡，并捞回当前会话压缩前最后 2 轮用户原话，防失忆。
-- **两档潜意识书签闪回 + 三层可逆闭环纠错（v2.3）**：
-  - **第一档（0ms 铁命中）**：按 YAML `aliases` 口语外号与 `keywords` 精准单次闪回（内置泛词防撞与单篇排斥词 `suppress_triggers`），直出精简摘要。
-  - **第二档（仅递 1 行目录书签，绝不塞正文）**：可选自备离线 ONNX 章节级语义联想（前置闲聊过滤 + 校准 `cos/file_margin/lift` 门控）与纯 SQLite（<2ms）显式 `[[wikilink]]` 1-hop 邻居（严格按 `sec_idx=0` 锁定目标篇首，绝不跳歪到文章中间），统一降级为**极简 1 行书签（标题 + 梗概 + 精确 `#L起-止` 行号）**，由主脑自行决定是否 `read_file` 细读。
-  - **三层闭环纠错**：① **隐式负反馈**——`Stop` Hook 扫描本轮 `read_file`/`memory_tool.py` 访问记录自动结算，细读则强化清零连败，连续 3 次被无视触发 30 天温柔冷却；② **显式可逆规则**——纯文本存于 `01-Profile/flashback-rules.json`（支持 `fb-mute-trigger` / `fb-mute-edge` / `fb-ban-query` / `fb-unmute`，Git 可追踪、零二进制、100% 可逆）；③ **每周除草体检**——`fb-report` 汇总高频误触、自动冷却与高价值命中排行。
-  - **限时 `until` 自动退场**：笔记 YAML 加 `until: YYYY-MM-DD` 或决策条目末尾加 `[until:YYYY-MM-DD]`，到期次日自动退出雷达与闪回（原文永不删除）。
-- **子代理 / Swarm 隔离 + 严格 Fail-Open**：只读 SQLite protobuf 探针自动跳过后台子代理与 Swarm Worker；所有状态写入采用同目录临时文件 `os.replace` 原子替换，异常静默返回 `{}` 绝不阻塞正常对话。
-- **禁止擅自冷归档**：`decay` 默认仅做 dry-run 报告，未经用户确认绝不擅自把活跃项目移入 `99-Archive/`。
-- **高度合并的轻量治理中枢（v2.4 新增 · 零新增进程、零常驻上下文膨胀）**：
-  - **确定性 `scratch/_disposable/` 残留哨兵**：直接复用现有 `Stop` Hook 进程（零额外进程冷启动），在完成收件箱捕获、书签结算与游标推进后安全扫描 `<artifactDirectoryPath>/scratch/_disposable/`（严禁跟随符号链接与 Windows NTFS 联接点；目录为空或缺失时主动清零旧签名）；仅在主会话正常交卷（`NO_TOOL_CALL` 且非续跑态）且出现新文件集合时温和提醒一次移入系统回收站/废纸篓。绝不自动删除，支持环境变量 `AGY_DISPOSABLE_SENTINEL=0` 随时关闭。
-  - **按需加载的 `LOCK / PACT / FLEX` 规则自我体检（`references/rule-self-audit.md`）**：平时 **0 常驻 Token**，仅在每周日复盘或模型大换代时按需读取。以三档正交保护锁彻底杜绝误拆安全底线（`LOCK` 安全底线禁削弱、`PACT` 个人契约禁改原意、仅 `FLEX` 临时流程拐杖可提删/松绑/合并）；明文锁定**“零触发 ≠ 无用（消防栓规则）”**与客观日志硬证据门槛；支持大换代时的白名单抽象脱敏跨模型盲审；单轮最多输出 3 条精简处方，并明确砍掉 5 项官僚花架子（无健康度打分、无实时命中计数器、无固定周盲审、无疑点积压库、无强制建议配额）。
-  - **Tier 0 / Tier 1 / Tier 2 混合技能分层模板（`templates/`）**：提供完全去个性化的 `GEMINI.tier0.example.md`（常驻内部五问、临时盒约定、高风险或不可逆先请示、三档锁）与 `skills-index.example.md`（Tier 2 冷书架总表），把通用底线从技能调度中解耦，只把高漏用代价/需主动联想的 5～8 个技能留作 Tier 1（精简简介至 25～45 字），既大幅压缩常驻上下文又完整保留自主调用工具能力。
-  - **私有真相优先的夜间沉淀**：夜间整理明确聚焦沉淀“模型光靠推理永远猜不到的本机环境/工具暗坑、个人偏好与纠偏”，拒绝囤积会被新一代强模型自然淘汰的通用干活套话。
+> *本项目原名 `agy-hippocampus`，自 `v3.0.0` 起正式更名为 **Night Index（夜索引）**，100% 向下兼容旧版 `~/AgyMemory` 记忆库及 `$AGY_MEMORY_VAULT` / `$AGY_*` 环境变量。*
+
+---
+
+## 为什么做 Night Index？
+
+绝大多数人的 AI Agent 配置都只会**做加法**：踩一次坑就往全局规则里加一段话，多一个项目就往提示词里多塞一坨背景，重型记忆插件动辄在每轮对话里灌进几千字检索正文。大模型升过两三代之后，你依然在为早已不需要的保姆级流程支付 Token 税和响应延迟。
+
+**Night Index（夜索引）** 围绕三件克制而具体的事构建：
+
+1. **只记模型学不到的私有真相（Private Ground Truth）**  
+   沉淀大模型靠预训练永远猜不到的本地事实：这台电脑的环境暗坑、代理与沙盒边界、项目演进脉络与你的个人偏好，拒绝囤积会被下一代强模型迅速淘汰的通用编程套话。
+2. **按行号书签召回，绝不硬塞正文（Recall by Reference）**  
+   模型不需要读完两千字旧笔记才能判断它有没有用。对于语义联想和 Obsidian `[[双链]]` 邻居，夜索引只递出 **1 行带精确 `#L起-止` 行号的目录书签**，由主模型自己决定要不要调 `read_file`：
+   ```text
+   [Night Index · Reference Bookmarks (Titles & Line Ranges Only — Ignore If Irrelevant)]
+   - [semantic] 鉴权令牌生命周期 — 时钟偏移与续期阈值 (02-Projects/auth.md#L42-L58)
+   - [1-hop wikilink] 代理重试坑位备忘 (03-Decisions/README.md#L12-L19)
+   ```
+   `Stop` 钩子会自动结算本轮哪些书签被真打开、哪些被直接无视：点开则保持敏锐，**连续 3 次被无视自动温柔冷却 30 天**。
+3. **不削弱安全底线的定期规则减负（`LOCK / PACT / FLEX`）**  
+   给全局规则贴上三档与加载层级正交的保护锁：
+   - **`LOCK`（安全底线）**：隐私隔离、禁止硬删、正式稿保护——严禁提议删除或削弱；
+   - **`PACT`（个人契约）**：你明确拍板的风格、目录约定与协作边界——仅可精简措辞，严禁改原意；
+   - **`FLEX`（流程拐杖）**：为补旧模型短板或提效写的固定流程——**唯一允许提议删减/松绑的区域**，必须有真实日志硬证据，且明文锁定**“消防栓铁律（30 天零触发 ≠ 没用）”**。
+
+---
+
+## 与常见方案的真实工程取舍对比
+
+| 维度 | 云端 / 向量库 MCP 记忆方案 | 单体静态规则（`GEMINI.md` / `CLAUDE.md`） | **Night Index（夜索引 v3.0）** |
+| :--- | :--- | :--- | :--- |
+| **部署与运行开销** | 需向量库 + 后台常驻服务 + MCP Server | 零依赖（纯文本） | **默认 Python 标准库**、无常驻进程、零常驻 MCP 开销 |
+| **常驻上下文体积** | 固定占用 MCP 工具定义 + 检索段落 | 随时间单调膨胀、越养越胖 | **上锁 `00-Core.md`（≤ 800 字）** + 脚本生成 **Top-5 `00-Radar.md`** |
+| **语义召回方式** | 直接往上下文塞大段正文 | 手动搜或整篇硬读 | **1 行 `#L起-止` 书签按需展开** + 三层可逆纠错闭环 |
+| **多窗口跨会话衔接** | 依赖远端同步或定时拉取 | 无 | **48h 越近越细工作记忆** + 轻量 `stat` 增量热同步 + `/compact` 压缩自愈 |
+| **模型换代升级后** | 历史噪音持续堆叠 | 旧流程拐杖反向拖累强模型 | **写/审物理分离的只读规则体检**，拿证据提议淘汰过时 `FLEX` 规则 |
+| **数据归属权** | 黑盒数据库 / 第三方云端 | 单一平面文件 | **100% 本地明文 Obsidian Markdown + Git 版本快照** |
+
+---
+
+## 三节拍系统架构
+
+<p align="center">
+  <img src="./assets/architecture.svg" alt="Night Index 三节拍架构图：白天零进程钩子、夜间私有真相整理、每周写审分离只读规则体检" width="100%" />
+</p>
+
+### 核心机制一览
+
+- **防膨胀物理双卡（`00-Core.md` + `00-Radar.md`）**：上锁核心底卡 `00-Core.md` 硬限 ≤ 800 字符，每日/每周自动化严禁改写；`00-Radar.md` 由 `memory_tool.py build-radar --top 5` 确定性生成，第 6 个及以后的项目安稳退居 `02-Projects/` 书架，聊到时自动浮出。*(100% 兼容旧版 `00-Impressions.md`。)*
+- **用户审批制的底卡成长池（“AI 听语义 + 脚本做算账”）**：发现新习惯先记入 `01-Profile/core-candidates.json`（自动渲染可读版 `core-candidates.md`）；必须**跨天且跨会话 ≥ 2 次**才自动晋升 `ready`，具备 21 天单次淡忘、60 天否决冷却、呈报不搭茬自动静默 7 天以及 `core-check` 800 字强校验。
+- **正向分片捕获 & 48h 实时工作记忆**：按会话分片写入 `98-Inbox/YYYY-MM-DD/<convId8>.jsonl` 消除多窗口写冲突；`SessionStart` 按时间阶梯注入跨窗口近况（`<2h` 高清、`2~24h` 摘要、`24~48h` 极简兜底，预算 ≤ 700 字）；`PreInvocation` 在稳态工具循环（`invocationNum > 0`）保持 **0 注入、0 写盘** 保护 KV Cache，并自动在 `/compact` 压缩后重锚双卡、捞回压缩前最后 2 轮用户原话。
+- **两档召回 + 三层可逆闭环纠错**：
+  - **第一档（0ms 精准直出）**：匹配 YAML `aliases` / `keywords` 与决策条目（内置泛词防撞与单篇排斥词 `suppress_triggers`）；
+  - **第二档（仅递 1 行 `#L起-止` 书签）**：可选自备离线 ONNX 章节级语义匹配（前置闲聊过滤 + 校准门控）与纯 SQLite（<2ms）显式 `[[wikilink]]` 1-hop 邻居（严格锁定目标篇首 `sec_idx=0`）；
+  - **三层闭环纠错**：① `Stop` 钩子自动结算点开/无视（连错 3 次冷却 30 天）；② 纯文本可逆显式规则存于 `01-Profile/flashback-rules.json`（`fb-mute-trigger` / `fb-mute-edge` / `fb-ban-query` / `fb-unmute`）；③ 每周 `fb-report` 除草体检。
+- **复用单进程的 `scratch/_disposable/` 残留哨兵**：直接复用现有 `Stop` 钩子进程（零额外进程冷启动），在捕获收件箱与推进游标后安全扫描 `<artifactDirectoryPath>/scratch/_disposable/`（严禁跟随符号链接与 Windows NTFS 联接点，空目录主动清零旧签名）；仅在正常交卷（`NO_TOOL_CALL` 且非续跑态）提醒一次移入系统回收站/废纸篓。绝不自动删除，支持 `NIGHT_INDEX_DISPOSABLE_SENTINEL=0` 随时关闭。
+- **写/审物理分离的周度规则体检**：周记忆复盘负责写库与生成 `04-Daily/weekly-evidence-YYYY-WXX.md` 证据摘要（**不接触 `GEMINI.md`**）；独立的周规则体检任务**仅持 `read_file` 权限**（零写文件、零改文件、零命令执行权限），只读 `GEMINI.md`、`references/rule-self-audit.md` 与 `04-Daily/`，从权限层物理锁死“只开处方、绝不越权改规矩”。
+- **子代理隔离、限时 `until` 自动退场与严格 Fail-Open**：只读 SQLite protobuf 探针自动跳过后台子代理与 Swarm Worker；笔记 YAML `until: YYYY-MM-DD` 与决策 `[until:YYYY-MM-DD]` 到期次日自动退出雷达与召回（原文永不删除）；同目录临时文件 `os.replace` 原子写 + 顶层 Fail-Open，异常绝不阻塞正常对话。
 
 ---
 
 ## 快速开始
 
-### 1. 安装
+### 1. 安装（Google Antigravity）
 
 环境要求：**Python 3.10+** 与 **Google Antigravity**。
 
 ```bash
-git clone https://github.com/HewangLan0511/agy-hippocampus.git
-cd agy-hippocampus
+git clone https://github.com/HewangLan0511/night-index.git
+cd night-index
 
-# 纯拷贝安装到 ~/.gemini/config/plugins/agy-hippocampus
-# 并自动在 ~/AgyMemory 初始化双卡 Obsidian 记忆库模板（不覆盖已有文件）
+# 纯拷贝安装至 ~/.gemini/config/plugins/night-index
+# 并自动在 ~/NightIndex 初始化双卡 Obsidian 记忆库（不覆盖已有文件）
 python scripts/install.py
 ```
 
-如需自定义记忆库路径（可选）：
+自定义记忆库路径（可选）：
 
 ```bash
-# 可通过环境变量 AGY_MEMORY_VAULT 指定任意目录
-python scripts/install.py --vault ~/Documents/AgyMemory
+# 支持 --vault 参数或 $NIGHT_INDEX_VAULT（旧版 $AGY_MEMORY_VAULT 同样自动兼容）
+python scripts/install.py --vault ~/Documents/NightIndex
 ```
 
-直接用 **Obsidian** 打开 `~/AgyMemory` 即可随时查阅、编辑和双链浏览全部记忆笔记。
+直接用 **Obsidian** 打开 `~/NightIndex` 即可像普通笔记一样查阅、编辑和双链浏览全部记忆。
 
-### 2. 可选：开启离线语义闪回与 1-hop 联想（自选模型，仓库零二进制）
+#### 从旧版 `agy-hippocampus`（v2.x）无痛升级
 
-本插件默认零依赖开箱即用，**仓库本身不捆绑任何模型文件**。如果你希望获得“换种说法也能捞出旧记忆 + 1-hop 温和联想”，按自己的语种任选一颗轻量 ONNX 句向量模型即可：
+已有的 `~/AgyMemory` 记忆库以及 `$AGY_MEMORY_VAULT` / `$AGY_*` 环境变量**无需任何改动即可继续生效**。只需加上 `--cleanup-legacy` 清理旧插件目录（避免双钩子重复触发，绝不碰记忆库数据）：
 
-1. **安装可选的本地 CPU 推理依赖**：
+```bash
+python scripts/install.py --cleanup-legacy
+```
+
+### 2. 可选：开启离线语义召回（自选 ONNX 模型，仓库零二进制）
+
+核心功能默认仅靠 Python 标准库开箱即用。若希望“换种说法也能通过书签捞出旧记忆 + 1-hop 关联”，可按语种自选一颗轻量 ONNX 句向量模型：
+
+1. **安装可选本地 CPU 推理包**：
    ```bash
    pip install numpy onnxruntime tokenizers
    ```
-2. **下载你喜欢的 ONNX 句向量模型**（目录内包含 `model.onnx` 或 `onnx/model_quantized.onnx` + `tokenizer.json`）：
-   - **中文推荐**：`Xenova/bge-small-zh-v1.5`（量化版约 24 MB，单次推理 ~2ms）
+2. **下载轻量 ONNX 模型**（包含 `model.onnx` 或 `onnx/model_quantized.onnx` + `tokenizer.json`）：
+   - **中文推荐**：`Xenova/bge-small-zh-v1.5`（量化版约 24 MB）
    - **英文推荐**：`Xenova/bge-small-en-v1.5`（量化版约 33 MB）
    - **多语言推荐**：`Xenova/multilingual-e5-small`（量化版约 118 MB）
-3. **配置模型位置**：将模型文件放到 `~/.gemini/config/plugins/agy-hippocampus/models/`，**或者**设置环境变量 `AGY_EMBED_MODEL_DIR` 指向你的模型目录。
-   - 可选微调变量：`AGY_EMBED_QUERY_PREFIX`（检索指令前缀，对 `bge`/`e5` 自动识别）与 `AGY_EMBED_POOLING`（`cls` 或 `mean`，自动识别）。
-4. **构建派生索引**（缓存存于 `98-Inbox/runtime/semantic_index.sqlite`，自动排除出 Git 与备份，后续随 `build-radar` 增量更新）：
+3. **放置模型**：放进 `~/.gemini/config/plugins/night-index/models/`，或设置环境变量 `NIGHT_INDEX_EMBED_MODEL_DIR` *（兼容旧变量 `AGY_EMBED_MODEL_DIR`）*。
+   - 可选微调变量：`NIGHT_INDEX_EMBED_QUERY_PREFIX` 与 `NIGHT_INDEX_EMBED_POOLING`（`cls` 或 `mean`，`bge`/`e5` 默认自动识别）。
+4. **构建派生索引**（存于 `98-Inbox/runtime/semantic_index.sqlite`，自动排除出 Git 与备份，随 `build-radar` 增量刷新）：
    ```bash
-   python ~/.gemini/config/plugins/agy-hippocampus/scripts/memory_tool.py index-build
-   python ~/.gemini/config/plugins/agy-hippocampus/scripts/memory_tool.py index-status
+   python ~/.gemini/config/plugins/night-index/scripts/memory_tool.py index-build
+   python ~/.gemini/config/plugins/night-index/scripts/memory_tool.py index-status
    ```
-   若日后移除模型目录或未安装依赖，插件会自动静默降级回纯关键词/别名模式，零报错、零阻塞。
+   若移除模型目录或未装依赖，自动静默回退至标准库关键词/别名模式，零报错、零阻塞。
 
 ### 3. 卸载
 
@@ -91,25 +147,55 @@ python scripts/install.py --vault ~/Documents/AgyMemory
 python scripts/install.py --uninstall
 ```
 
-> 卸载仅移除插件目录，**绝不删除**你的 Obsidian 记忆库数据。
+> 卸载仅移除 `~/.gemini/config/plugins/night-index`，**绝不删除**你的 Obsidian 记忆库数据。
 
 ---
 
-## 目录结构
+## 推荐配合 Antigravity 定时自动化（写/审权限物理分离）
+
+所有示例配置模板均位于 `templates/`（安装时会自动拷贝至插件目录）：
+
+1. **每日睡眠整理（每天 23:00）**
+   > 激活 `night-index` 技能：运行 `memory_tool.py inbox-dump`，聚焦沉淀**模型光靠预训练猜不到的本地私有真相**（环境/工具暗坑、个人偏好与纠偏、项目进展，跳过通用编程套话），按语义主题更新 `01-Profile/`、`02-Projects/`（补齐 `summary` 与 `aliases`）与 `03-Decisions/`，严禁修改 `00-Core.md`；新习惯经 `candidate-record` 记入观察池；随后运行 `candidate-gc`、`build-radar --top 5`、写 `04-Daily/YYYY-MM-DD.md`，最后执行 `inbox-clear`、`commit` 和 `pack-backup`。
+2. **任务 A · 每周记忆复盘（`templates/weekly-memory-review-sidecar.example.json`，周日 23:20）** — *仅持记忆库写权限，**不接触 `GEMINI.md`**。*  
+   运行 `decay`（仅 dry-run 报告，未经确认绝不冷归档）、`candidate-gc`、`candidate-list --status ready` 与 `fb-report --days 7`；将本周工作流摩擦、规则冲突、用户纠偏与召回统计写入 `04-Daily/weekly-evidence-YYYY-WXX.md` 证据摘要；最后刷新 `build-radar --top 5`、`core-check` 并 `commit`。
+3. **任务 B · 每周规则体检（`templates/weekly-rule-audit-sidecar.example.json`，周日 23:40）** — ***100% 物理只读**：零 `write_file`、零 `edit_file`、零命令权限。*  
+   仅授权读取 `~/.gemini/config/GEMINI.md`、`references/rule-self-audit.md` 与 `04-Daily/`（过去 7～30 天日志与周证据摘要），严格执行 `LOCK / PACT / FLEX` 三档锁与消防栓铁律；无硬证据则保持静默，有证据则输出 ≤ 3 条精简处方交由用户逐条拍板。
+
+---
+
+## 迁移设计到 Claude Code、Cursor 或 Codex
+
+Night Index 的运行时钩子（`SessionStart` / `PreInvocation` / `Stop`）、SQLite 子代理/压缩点探针与定时任务配置为 **Google Antigravity 原生实现**；但整套记忆目录范式、命令行工具与规则体检规范均可直接带去其他编程 Agent 使用：
+
+- **无需改代码即可直接复用**：
+  - Obsidian 双卡记忆库模板（`vault-template/`）与独立 CLI `scripts/memory_tool.py`
+  - `references/rule-self-audit.md` — 完整的 `LOCK / PACT / FLEX` 规则自我体检规范（直接适用于 `CLAUDE.md`、`.cursor/rules`、`AGENTS.md`）
+  - `templates/GEMINI.tier0.example.md` — 带三档保护锁的 Tier 0 工程与治理底线模板
+  - `templates/skills-index.example.md` — Tier 2 冷书架技能目录分层模板
+- **需按目标宿主适配的部分**：
+  - 将 `session_start.py` / `pre_invocation.py` / `stop_capture.py` 的 stdin/stdout 协议与对话日志路径对接到目标客户端的 Hook 机制。
+
+---
+
+## 目录结构与常用 CLI 速查
+
+<details>
+<summary><strong>Obsidian 记忆库目录结构</strong>（点击展开）</summary>
 
 ```text
-~/AgyMemory/ (或 $AGY_MEMORY_VAULT)
+~/NightIndex/ (或 $NIGHT_INDEX_VAULT / 兼容旧 $AGY_MEMORY_VAULT)
 ├── 00-Core.md                         # 上锁核心底卡（≤ 800 字符，仅用户确认后修订）
 ├── 00-Radar.md                        # 脚本自动生成的 Top-5 动态近况雷达
 ├── 01-Profile/
 │   ├── preferences.md                 # 详细环境与开发习惯（默认 pinned 免衰减）
 │   ├── core-candidates.json           # 底卡成长观察池权威账本
 │   ├── core-candidates.md             # 脚本自动渲染的可读观察本
-│   └── flashback-rules.json           # 纯文本可逆显式闪回纠错规则
+│   └── flashback-rules.json           # 纯文本可逆显式召回纠错规则
 ├── 02-Projects/                       # 活跃项目档案（含 summary 与口语 aliases）
 ├── 03-Decisions/
 │   └── README.md                      # 跨项目决策与避坑备忘（默认 pinned 免衰减）
-├── 04-Daily/                          # 每日睡眠整理日志（YYYY-MM-DD.md）
+├── 04-Daily/                          # 每日整理日志与 weekly-evidence-YYYY-WXX.md 证据摘要
 ├── 98-Inbox/                          # Stop Hook 按会话分片捕获 + 运行态分片
 │   ├── YYYY-MM-DD/<convId8>.jsonl
 │   ├── runtime/<convId>.json
@@ -117,9 +203,10 @@ python scripts/install.py --uninstall
 └── 99-Archive/                        # 经用户确认沉降的冷记忆（只归不删，唤醒 2 次自动复活）
 ```
 
----
+</details>
 
-## 常用命令（`scripts/memory_tool.py`）
+<details>
+<summary><strong>常用命令（<code>scripts/memory_tool.py</code>）</strong>（点击展开）</summary>
 
 ```bash
 python scripts/memory_tool.py init                          # 初始化双卡记忆库模板
@@ -135,14 +222,14 @@ python scripts/memory_tool.py candidate-decide \
 python scripts/memory_tool.py candidate-gc                  # 清理超期单次观察与到期冷却
 python scripts/memory_tool.py search "关键词或自然语言"        # 混合关键词+可选语义检索（--lexical 强制纯关键词）
 python scripts/memory_tool.py recall "模糊自然语言线索"        # 语义回想 + 1-hop 联想关联
-python scripts/memory_tool.py index-build [--force]          # 构建/增量刷新可选离线 ONNX 语义索引
-python scripts/memory_tool.py index-status                   # 查看可选模型与索引缓存状态
+python scripts/memory_tool.py index-build [--force]         # 构建/增量刷新可选离线 ONNX 语义索引
+python scripts/memory_tool.py index-status                  # 查看可选模型与索引缓存状态
 python scripts/memory_tool.py fb-mute-trigger <路径> <词>    # 屏蔽某篇笔记的误触词
 python scripts/memory_tool.py fb-mute-edge <源> <目标>       # 单边静音双链 1-hop 联想（不改正文）
 python scripts/memory_tool.py fb-ban-query <路径> "<原句>"   # 添加语义排雷负锚点
-python scripts/memory_tool.py fb-rules                       # 查看全部显式闪回纠错规则与 ID
+python scripts/memory_tool.py fb-rules                       # 查看全部显式召回纠错规则与 ID
 python scripts/memory_tool.py fb-unmute <rule_id>            # 一键撤销屏蔽规则（100% 可逆）
-python scripts/memory_tool.py fb-report --days 7             # 每周闪回除草体检报告
+python scripts/memory_tool.py fb-report --days 7             # 每周召回除草体检报告
 python scripts/memory_tool.py fb-reset-stats                 # 重置隐式冷却与统计
 python scripts/memory_tool.py rank                          # 查看全库有效热度排行
 python scripts/memory_tool.py touch "99-Archive/foo.md"     # 刷新热度（冷归档唤醒 2 次自动复活）
@@ -150,30 +237,10 @@ python scripts/memory_tool.py decay                         # 预览半衰期衰
 python scripts/memory_tool.py inbox-dump                    # 查看待整理的 98-Inbox（兼容平铺与分片）
 python scripts/memory_tool.py inbox-clear                   # 归档已消费的收件箱
 python scripts/memory_tool.py commit "memo: sync"           # 提交本地 Git 版本快照
-python scripts/memory_tool.py pack-backup                   # 打包备份（默认附带 GEMINI.md 人设）
+python scripts/memory_tool.py pack-backup                   # 打包备份（默认附带 GEMINI.md 规则）
 ```
 
----
-
-## 治理模板与按需自检文档（`templates/` 与 `references/`）
-
-执行 `python scripts/install.py` 后，`references/` 与 `templates/` 会自动安装至 `~/.gemini/config/plugins/agy-hippocampus/`：
-
-- `references/rule-self-audit.md` — 规则自我体检与松绑机制完整契约（按需加载，不占常驻提示词）。
-- `templates/GEMINI.tier0.example.md` — 去个性化的 Tier 0 常驻工程与治理底线模板（带 `LOCK / PACT / FLEX` 标签，可直接改造写入 `~/.gemini/config/GEMINI.md`）。
-- `templates/skills-index.example.md` — Tier 2 冷书架总表模板（存放于非自动扫描目录如 `~/.agents/skills-vault/skills-index.md`）。
-- `templates/weekly-audit-sidecar.example.json` — 最小权限白名单周整理示例配置：仅对 `GEMINI.md` 与 `references/rule-self-audit.md` 授予 `read_file` 只读权限，从系统权限层物理锁死“只提处方、严禁擅自改规则”。
-
----
-
-## 推荐配合 Antigravity 定时自动化
-
-在 Antigravity 的「自动化」面板中新建两个定时任务（或直接参考改造 `templates/weekly-audit-sidecar.example.json`）：
-
-1. **每日睡眠整理（每天 23:00）**
-   > 激活 `agy-hippocampus` 技能：运行 `memory_tool.py inbox-dump`，聚焦提炼**模型无法凭推理猜出的本机私有真相**（环境与工具暗坑、个人偏好与纠偏、项目进展，拒绝囤积通用编程套话），按语义主题整理进 `01-Profile/`、`02-Projects/`（补齐 `summary` 与 `aliases`）和 `03-Decisions/`，严禁修改 `00-Core.md`；发现新习惯用 `candidate-record` 记入观察本；随后执行 `candidate-gc`、`build-radar --top 5`、写入 `04-Daily/YYYY-MM-DD.md`，最后执行 `inbox-clear`、`commit` 和 `pack-backup`。
-2. **每周复盘、闪回除草与只读规则体检（每周日 23:30）**
-   > 激活 `agy-hippocampus` 技能：运行 `memory_tool.py decay`（仅 dry-run 报告，未经用户确认严禁自动移入 `99-Archive/`），执行 `candidate-gc`、`candidate-list --status ready` 与 `fb-report --days 7`；在物理只读权限下读取 `references/rule-self-audit.md` 与 `GEMINI.md`，严格按 `LOCK / PACT / FLEX` 锁与硬证据门槛体检 `FLEX` 规则（无实证保持静默，有实证输出 ≤3 条处方进周报，严禁擅自改规则）；最后运行 `build-radar --top 5`、`core-check` 并 `commit`。
+</details>
 
 ---
 
@@ -187,6 +254,6 @@ python -m unittest discover -s tests -v
 
 ## 致谢与协议
 
-Hook 状态机中的只读 SQLite 子代理/压缩点检测、单次闪回去重及分片 Fail-Open 隔离思路参考了 [SparkBubble/agy-soul](https://github.com/SparkBubble/agy-soul)。
+Hook 状态机中的只读 SQLite 子代理/压缩点检测、单次召回去重及分片 Fail-Open 隔离思路参考了 [SparkBubble/agy-soul](https://github.com/SparkBubble/agy-soul)。
 
 本项目基于 [MIT License](./LICENSE) 开源。
