@@ -41,6 +41,7 @@ def get_vault_dir() -> Path:
 VAULT_DIR = get_vault_dir()
 CORE_FILE = VAULT_DIR / "00-Core.md"
 RADAR_FILE = VAULT_DIR / "00-Radar.md"
+FACTS_FILE = VAULT_DIR / "01-Profile" / "facts.md"
 CANDIDATES_JSON = VAULT_DIR / "01-Profile" / "core-candidates.json"
 CANDIDATES_MD = VAULT_DIR / "01-Profile" / "core-candidates.md"
 INBOX_DIR = VAULT_DIR / "98-Inbox"
@@ -287,37 +288,59 @@ def _get_semantic_index_watermark() -> str:
 
 def cmd_search(
     query: str,
-    max_hits: int = 25,
+    max_hits: int = 18,
     include_archive: bool = True,
     lexical_only: bool = False,
     include_inbox: bool = True,
     inbox_days: int = 14,
+    use_semantic: bool = False,
 ) -> int:
-    q = query.strip().lower()
+    q = query.strip()
     if not q:
         print("EMPTY_QUERY")
         return 1
 
-    all_notes = iter_memory_notes(include_archive=include_archive)
-    scored_hits = []
-    matched_rels: set[str] = set()
-    for path in all_notes:
-        try:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except Exception:
-            continue
-        lines = text.splitlines()
-        matched_lines = [
-            (lineno, line.strip())
-            for lineno, line in enumerate(lines, start=1)
-            if q in line.lower()
-        ]
-        if not matched_lines:
-            continue
-        metrics = compute_note_metrics(path)
-        matched_rels.add(metrics["rel"].replace("\\", "/"))
-        for lineno, line_text in matched_lines:
-            scored_hits.append((metrics["search_score"], metrics["in_archive"], metrics["rel"], lineno, line_text))
+    fts_hits: list[dict] = []
+    fts_info: dict = {"total_files": 0, "total_chunks": 0, "elapsed_ms": 0}
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import fts_index as fi
+
+        fts_hits, fts_info = fi.search_fts(
+            VAULT_DIR,
+            q,
+            limit=max_hits,
+            include_archive=include_archive,
+            auto_sync=True,
+        )
+    except Exception as exc:
+        print(f"FTS_WARN: fallback to linear scan ({type(exc).__name__}: {exc})", file=sys.stderr)
+        fts_hits = []
+
+    matched_rels: set[str] = {h["rel_path"] for h in fts_hits}
+
+    # Exact linear fallback only if FTS returned nothing
+    linear_hits = []
+    if not fts_hits:
+        ql = q.lower()
+        for path in iter_memory_notes(include_archive=include_archive):
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except Exception:
+                continue
+            lines = text.splitlines()
+            matched_lines = [
+                (lineno, line.strip())
+                for lineno, line in enumerate(lines, start=1)
+                if ql in line.lower()
+            ]
+            if not matched_lines:
+                continue
+            metrics = compute_note_metrics(path)
+            rel_norm = metrics["rel"].replace("\\", "/")
+            matched_rels.add(rel_norm)
+            for lineno, line_text in matched_lines:
+                linear_hits.append((metrics["search_score"], metrics["in_archive"], rel_norm, lineno, line_text))
 
     inbox_hits: list[dict] = []
     inbox_files_scanned = 0
@@ -327,20 +350,20 @@ def cmd_search(
             import hook_common as hc
 
             inbox_hits, inbox_files_scanned = hc.search_recent_inbox(
-                query.strip(), days=inbox_days, max_hits=min(10, max_hits)
+                q, days=inbox_days, max_hits=min(8, max_hits)
             )
         except Exception:
             inbox_hits, inbox_files_scanned = [], 0
 
     sem_hits: list[dict] = []
-    if not lexical_only and len(query.strip()) >= 4:
+    if use_semantic and not lexical_only and len(q) >= 4:
         try:
             import semantic_index as si
 
             raw_sem = si.semantic_search(
-                query.strip(),
+                q,
                 top_k=5,
-                min_cosine=0.43,
+                min_cosine=0.45,
                 include_archive=include_archive,
                 vault_dir=VAULT_DIR,
             )
@@ -348,61 +371,132 @@ def cmd_search(
         except Exception:
             sem_hits = []
 
-    if not scored_hits and not inbox_hits and not sem_hits:
+    if not fts_hits and not linear_hits and not inbox_hits and not sem_hits:
         print(f"NO_MATCHES for '{query}'")
         print(
-            f"[coverage] notes={len(all_notes)} | inbox={inbox_days}d({inbox_files_scanned} files) "
-            f"| semantic_idx={_get_semantic_index_watermark()} "
+            f"[coverage] fts={fts_info.get('total_files', 0)} files/{fts_info.get('total_chunks', 0)} chunks "
+            f"| inbox={inbox_days}d({inbox_files_scanned} files) "
             f"| note: a miss only reflects the searched scope above, not older transcripts or external sources"
         )
         return 0
 
-    scored_hits.sort(key=lambda item: (-item[0], item[2], item[3]))
-    for score, in_archive, rel, lineno, text in scored_hits[:max_hits]:
-        tag = f"archive:{score:.2f}" if in_archive else f"score:{score:.2f}"
-        print(f"[{tag}] {rel}:{lineno}: {text}")
+    for h in fts_hits[:max_hits]:
+        ls, le = h["line_start"], h["line_end"]
+        loc = f"{h['rel_path']}#L{ls}-L{le}" if le > ls else f"{h['rel_path']}#L{ls}"
+        mode_s = f",{h['match_mode']}" if h.get("match_mode") == "partial" else ""
+        print(f"[{h['kind']}:{h['score']:.2f}{mode_s}] {loc} ({h['section']}): {h['snippet']}")
+
+    if linear_hits:
+        linear_hits.sort(key=lambda item: (-item[0], item[2], item[3]))
+        for score, in_archive, rel, lineno, text in linear_hits[:max_hits]:
+            tag = f"archive:{score:.2f}" if in_archive else f"exact:{score:.2f}"
+            print(f"[{tag}] {rel}#L{lineno}: {text}")
 
     if inbox_hits:
-        if scored_hits:
+        if fts_hits or linear_hits:
             print(f"\n--- Recent 98-Inbox Live Matches (past {inbox_days}d, including unconsolidated sessions) ---")
         for h in inbox_hits:
             url_part = f" | URLs: {', '.join(h['urls'])}" if h.get("urls") else ""
             print(f"[inbox:{h['date']} #{h['conv']} {h['role']}] {h['rel_path']}: {h['snippet']}{url_part}")
 
     if sem_hits:
-        if scored_hits or inbox_hits:
-            print("\n--- Optional Offline Semantic Matches ---")
+        print("\n--- Optional Offline Semantic Matches ---")
         for h in sem_hits:
             tag = f"semantic-archive:{h['cosine']:.3f}" if h["in_archive"] else f"semantic:{h['cosine']:.3f}"
             print(f"[{tag}] {h['rel_path']} | {h['title']} — {h['summary']}")
 
-        try:
-            import semantic_index as si
-
-            excl = {h["entry_id"] for h in sem_hits} | matched_rels
-            related = si.get_related_entries(
-                [sem_hits[0]["entry_id"]],
-                exclude_ids=excl,
-                max_items=1,
-                min_strength=0.80,
-                reasons=("wikilink",),
-                include_archive=include_archive,
-                vault_dir=VAULT_DIR,
-            )
-            if related:
-                r = related[0]
-                print(
-                    f"[related:{r['reason']}:{r['strength']:.2f}] {r['rel_path']} | "
-                    f"{r['title']} (via {r['anchor_title']}) — {r['summary']}"
-                )
-        except Exception:
-            pass
-
     print(
-        f"\n[coverage] notes={len(all_notes)} | inbox={inbox_days}d({inbox_files_scanned} files) "
-        f"| semantic_idx={_get_semantic_index_watermark()} "
-        f"| note: a miss or truncation only reflects the searched scope above, not older logs or external sources"
+        f"\n[coverage] fts={fts_info.get('total_files', 0)} files/{fts_info.get('total_chunks', 0)} chunks({fts_info.get('elapsed_ms', 0)}ms) "
+        f"| inbox={inbox_days}d({inbox_files_scanned} files) "
+        f"| note: open exact #Lstart-Lend ranges via read_file; a miss only reflects the searched scope above"
     )
+    return 0
+
+
+def cmd_fts_build(force: bool = False) -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import fts_index as fi
+
+    res = fi.sync_index(VAULT_DIR, force=force)
+    print(
+        f"FTS_BUILT: files={res['total_files']} chunks={res['total_chunks']} "
+        f"updated={res['updated_files']} removed={res['removed_files']} ({res['elapsed_ms']}ms)"
+    )
+    return 0
+
+
+def _ensure_facts_file() -> None:
+    if FACTS_FILE.is_file():
+        return
+    header = (
+        "---\n"
+        "title: Atomic Facts & Entity Ledger (facts)\n"
+        f"updated: {datetime.date.today().isoformat()}\n"
+        "category: preference\n"
+        "pinned: true\n"
+        "tags: [profile, facts, entities]\n"
+        "---\n\n"
+        "# Atomic Facts & Entity Ledger\n\n"
+        "> One fact per line: store recurring people, collaborators, web portals, local ports/paths, tool quirks, and standing agreements here.\n"
+        "> Add or update via `memory_tool.py fact-add`, retrieve on demand via `memory_tool.py search`.\n\n"
+    )
+    _atomic_write_text(FACTS_FILE, header)
+
+
+def cmd_fact_add(entity: str, detail: str, category: str = "entity") -> int:
+    ent = entity.strip()
+    det = re.sub(r"\s+", " ", detail.strip())
+    cat = (category or "entity").strip()
+    if not ent or not det:
+        print("ERROR: entity and detail are required")
+        return 1
+    _ensure_facts_file()
+    today = datetime.date.today().isoformat()
+    new_line = f"- **{ent}** ({cat} | {today}): {det}"
+    lines = FACTS_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+    ent_pat = re.compile(rf"^-\s+\*\*{re.escape(ent)}\*\*\s*[（(：:]", re.IGNORECASE)
+    replaced = False
+    out_lines: list[str] = []
+    for line in lines:
+        if ent_pat.match(line.strip()):
+            out_lines.append(new_line)
+            replaced = True
+        else:
+            out_lines.append(line)
+    if not replaced:
+        if out_lines and out_lines[-1].strip() != "":
+            out_lines.append("")
+        out_lines.append(new_line)
+    _atomic_write_text(FACTS_FILE, "\n".join(out_lines).rstrip() + "\n")
+    update_frontmatter(FACTS_FILE, {"updated": today})
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import fts_index as fi
+
+        fi.sync_index(VAULT_DIR, force=False)
+    except Exception:
+        pass
+    action = "FACT_UPDATED" if replaced else "FACT_ADDED"
+    print(f"{action}: {new_line}")
+    return 0
+
+
+def cmd_fact_list(query: str = "") -> int:
+    if not FACTS_FILE.is_file():
+        print("FACTS_EMPTY (01-Profile/facts.md not created yet)")
+        return 0
+    ql = query.strip().lower()
+    shown = 0
+    for lineno, line in enumerate(FACTS_FILE.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
+        s = line.strip()
+        if not s.startswith("- "):
+            continue
+        if ql and ql not in s.lower():
+            continue
+        print(f"01-Profile/facts.md#L{lineno}: {s}")
+        shown += 1
+    if shown == 0:
+        print(f"FACTS_NO_MATCH for '{query}'" if ql else "FACTS_EMPTY")
     return 0
 
 
@@ -688,12 +782,13 @@ def cmd_build_radar(top: int = 5) -> int:
 
     items.sort(key=lambda r: (r["last_touched"], r["score"], r["path"].stem), reverse=True)
     shown = items[: max(1, top)]
-    shelved = max(0, len(items) - len(shown))
+    shelved_items = items[max(1, top) :]
+    shelved = len(shelved_items)
 
     lines = [
         f"# Active Project Radar (Top {top})",
         "",
-        f"> Auto-generated by `memory_tool.py build-radar` (do NOT hand-edit). Shows only the Top {top} most recently active projects; other projects stay safely shelved in `02-Projects/` and surface automatically via keyword/alias flashbacks.",
+        f"> Auto-generated by `memory_tool.py build-radar` (do NOT hand-edit). Shows Top {top} active projects plus a compact shelf directory; use `memory_tool.py search` on demand to pull deeper history, entities, or URLs.",
         "",
         f"## Recently Active Projects (Top {len(shown)})",
     ]
@@ -709,30 +804,27 @@ def cmd_build_radar(top: int = 5) -> int:
         lines.append("- (No project notes in `02-Projects/` yet.)")
 
     if shelved > 0:
+        shelf_list = ", ".join(f"`{r['path'].stem}` ({r['title']})" for r in shelved_items)
         lines.append("")
         lines.append(
-            f"> Shelf note: {shelved} additional project(s) remain safely in `02-Projects/` and will auto-surface when mentioned."
+            f"> Shelved active projects ({shelved} additional project(s)): {shelf_list} — pull on demand via `memory_tool.py search` or `read_file`."
         )
 
     _atomic_write_text(RADAR_FILE, "\n".join(lines).rstrip() + "\n")
     core_chars, core_state = _core_budget_info()
-    idx_note = ""
+    fts_note = ""
     try:
-        import semantic_index as si
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import fts_index as fi
 
-        res = si.build_index(vault_dir=VAULT_DIR, force=False)
-        if res.get("ok"):
-            idx_note = f" | index=docs:{res['total_docs']},enc:{res['encoded']},edges:{res['edges']}({res['elapsed_ms']}ms)"
-        elif res.get("reason") != "model_not_configured":
-            reason = res.get("reason", "unknown")
-            print(f"INDEX_WARN: build_index skipped: {reason}", file=sys.stderr)
-            idx_note = f" | index=skipped({reason})"
+        res = fi.sync_index(VAULT_DIR, force=False)
+        fts_note = f" | fts=files:{res['total_files']},chunks:{res['total_chunks']}({res['elapsed_ms']}ms)"
     except Exception as exc:
-        print(f"INDEX_WARN: build_index failed: {type(exc).__name__}: {exc}", file=sys.stderr)
-        idx_note = f" | index=ERROR({type(exc).__name__})"
+        print(f"FTS_WARN: sync_index failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        fts_note = f" | fts=ERROR({type(exc).__name__})"
     print(
         f"RADAR_BUILT: shown={len(shown)} total={len(items)} shelved={shelved} "
-        f"| core_chars={core_chars}/{MAX_CORE_CHARS} ({core_state}){idx_note}"
+        f"| core_chars={core_chars}/{MAX_CORE_CHARS} ({core_state}){fts_note}"
     )
     return 0
 
@@ -1339,18 +1431,30 @@ def cmd_pack_backup(out_dir: str | None, include_persona: bool = True) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Agy Cortex CLI (v4.0): local-first Obsidian memory & anti-rigidity governance helper")
+    parser = argparse.ArgumentParser(description="Agy Cortex CLI (v4.1 · Pull-First): local-first Obsidian memory & anti-rigidity governance helper")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("init", help="Initialize vault folders and starter templates")
 
-    p_search = sub.add_parser("search", help="Unified search across markdown memory, recent 98-Inbox, and optional offline semantic index")
-    p_search.add_argument("query", help="Keyword or natural-language query to search")
+    p_search = sub.add_parser("search", help="Pull-First SQLite FTS5 full-text + recent 98-Inbox search across the entire vault")
+    p_search.add_argument("query", help="Keyword, entity name, or multi-term query to search")
     p_search.add_argument("--no-archive", action="store_true", help="Exclude 99-Archive from search")
     p_search.add_argument("--no-inbox", action="store_true", help="Exclude recent 98-Inbox shards from search")
     p_search.add_argument("--inbox-days", type=int, default=14, help="Lookback window in days for 98-Inbox (default: 14)")
-    p_search.add_argument("--max-hits", type=int, default=25, help="Max keyword results to print")
-    p_search.add_argument("--lexical", action="store_true", help="Keyword-only search (skip semantic index)")
+    p_search.add_argument("--max-hits", type=int, default=18, help="Max FTS results to print")
+    p_search.add_argument("--semantic", action="store_true", help="Opt-in: also run optional offline semantic search")
+    p_search.add_argument("--lexical", action="store_true", help="Legacy alias (FTS5 is already default)")
+
+    p_fts = sub.add_parser("fts-build", help="Sync or rebuild the zero-dependency SQLite FTS5 full-text index")
+    p_fts.add_argument("--force", action="store_true", help="Rebuild FTS5 index from scratch")
+
+    p_fadd = sub.add_parser("fact-add", help="Add or update a 1-line atomic entity/fact entry in 01-Profile/facts.md")
+    p_fadd.add_argument("entity", help="Entity or topic name (e.g. StagingPortal, Blender, Proxy)")
+    p_fadd.add_argument("detail", help="Concise factual summary, URL, path, or rule")
+    p_fadd.add_argument("--category", default="entity", help="Short category label (e.g. endpoint/tool/person/rule)")
+
+    p_flist = sub.add_parser("fact-list", help="List or filter atomic facts from 01-Profile/facts.md")
+    p_flist.add_argument("query", nargs="?", default="", help="Optional substring filter")
 
     p_recall = sub.add_parser("recall", help="Semantic recall + 1-hop association lookup (falls back to keyword search)")
     p_recall.add_argument("query", help="Natural-language clue to recall")
@@ -1455,7 +1559,14 @@ def main() -> int:
             lexical_only=args.lexical,
             include_inbox=not args.no_inbox,
             inbox_days=args.inbox_days,
+            use_semantic=args.semantic,
         )
+    if args.cmd == "fts-build":
+        return cmd_fts_build(force=args.force)
+    if args.cmd == "fact-add":
+        return cmd_fact_add(args.entity, args.detail, category=args.category)
+    if args.cmd == "fact-list":
+        return cmd_fact_list(args.query)
     if args.cmd == "recall":
         return cmd_recall(
             args.query,

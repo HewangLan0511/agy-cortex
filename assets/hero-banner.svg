@@ -42,7 +42,7 @@
   <rect x="52" y="38" width="120" height="3" rx="1.5" fill="url(#accentLine)"/>
 
   <!-- Eyebrow label -->
-  <text x="52" y="70" fill="#94A3B8" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" letter-spacing="2.2">LOCAL-FIRST MEMORY  ·  ANTI-RIGIDITY CORTEX  ·  V4.0</text>
+  <text x="52" y="70" fill="#94A3B8" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" letter-spacing="2.2">PULL-FIRST MEMORY  ·  SQLITE FTS5  ·  ANTI-RIGIDITY  ·  V4.1</text>
 
   <!-- Minimalist Emblem (Night Bookmark / Index Page) -->
   <g transform="translate(52, 98)">
@@ -61,12 +61,12 @@
   <text x="128" y="143" fill="#F8FAFC" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="50" font-weight="700" letter-spacing="-1.2">Agy Cortex</text>
 
   <!-- Tagline -->
-  <text x="52" y="204" fill="#E2E8F0" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="500">Keep what models can't learn.</text>
+  <text x="52" y="204" fill="#E2E8F0" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="500">Pull what you need. Stop guessing memories.</text>
   <text x="52" y="236" fill="#94A3B8" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="22" font-weight="400">Cut rules that make strong models rigid.</text>
 
   <!-- Sub-description -->
-  <text x="52" y="280" fill="#94A3B8" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="15">Zero-blackout Obsidian memory &amp; governance for Google Antigravity —</text>
-  <text x="52" y="302" fill="#94A3B8" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="15">live 98-Inbox recall, bookmarks, and minimal LOCK / CORE execution.</text>
+  <text x="52" y="280" fill="#94A3B8" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="15">Zero push-flashback noise for Google Antigravity — stdlib SQLite FTS5</text>
+  <text x="52" y="302" fill="#94A3B8" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="15">full-text + 98-Inbox search, atomic facts.md, and LOCK / CORE baseline.</text>
 
   <!-- Honest Fact Pills Row 1 -->
   <g font-family="'Cascadia Code', 'Consolas', monospace" font-size="12.5" font-weight="500">
@@ -103,31 +103,31 @@
     <circle cx="22" cy="21" r="5" fill="#EF4444" opacity="0.75"/>
     <circle cx="40" cy="21" r="5" fill="#F59E0B" opacity="0.75"/>
     <circle cx="58" cy="21" r="5" fill="#10B981" opacity="0.75"/>
-    <text x="80" y="25" fill="#94A3B8" font-family="'Cascadia Code', 'Consolas', monospace" font-size="12.5">PreInvocation · Recall by Reference</text>
+    <text x="80" y="25" fill="#94A3B8" font-family="'Cascadia Code', 'Consolas', monospace" font-size="12.5">Pull-First · memory_tool.py search (SQLite FTS5)</text>
 
     <!-- User prompt preview -->
-    <text x="24" y="74" fill="#64748B" font-family="'Cascadia Code', 'Consolas', monospace" font-size="12" font-weight="600">USER TURN</text>
+    <text x="24" y="74" fill="#64748B" font-family="'Cascadia Code', 'Consolas', monospace" font-size="12" font-weight="600">AGENT ACTIVE QUERY</text>
     <rect x="24" y="84" width="530" height="38" rx="8" fill="#0F172A" stroke="#1E293B" stroke-width="1"/>
-    <text x="38" y="108" fill="#E2E8F0" font-family="'Cascadia Code', 'Consolas', monospace" font-size="13.5">&gt; Why do refresh tokens expire early after retry?</text>
+    <text x="38" y="108" fill="#E2E8F0" font-family="'Cascadia Code', 'Consolas', monospace" font-size="13.5">$ memory_tool.py search "StagingPortal"</text>
 
-    <!-- Injected Reference Bookmarks -->
-    <text x="24" y="150" fill="#F59E0B" font-family="'Cascadia Code', 'Consolas', monospace" font-size="12" font-weight="600">[Agy Cortex · Reference Bookmarks]</text>
+    <!-- Search hits -->
+    <text x="24" y="150" fill="#F59E0B" font-family="'Cascadia Code', 'Consolas', monospace" font-size="12" font-weight="600">[FTS5 Full-Text + 14d 98-Inbox · 42ms]</text>
 
-    <!-- Bookmark 1 -->
+    <!-- Hit 1 -->
     <rect x="24" y="162" width="530" height="58" rx="8" fill="#1A2438" stroke="#F59E0B" stroke-opacity="0.38" stroke-width="1"/>
     <rect x="24" y="162" width="4" height="58" rx="2" fill="#F59E0B"/>
-    <text x="40" y="185" fill="#F8FAFC" font-family="'Cascadia Code', 'Consolas', monospace" font-size="13" font-weight="600">[semantic] Auth Token Lifecycle — clock skew margin</text>
-    <text x="40" y="207" fill="#FCD34D" font-family="'Cascadia Code', 'Consolas', monospace" font-size="12.5">02-Projects/auth.md#L42-L58</text>
+    <text x="40" y="185" fill="#F8FAFC" font-family="'Cascadia Code', 'Consolas', monospace" font-size="13" font-weight="600">[fact:20.4] StagingPortal — https://staging.example.org</text>
+    <text x="40" y="207" fill="#FCD34D" font-family="'Cascadia Code', 'Consolas', monospace" font-size="12.5">01-Profile/facts.md#L12</text>
 
-    <!-- Bookmark 2 -->
+    <!-- Hit 2 -->
     <rect x="24" y="230" width="530" height="58" rx="8" fill="#162033" stroke="#818CF8" stroke-opacity="0.35" stroke-width="1"/>
     <rect x="24" y="230" width="4" height="58" rx="2" fill="#818CF8"/>
-    <text x="40" y="253" fill="#E2E8F0" font-family="'Cascadia Code', 'Consolas', monospace" font-size="13" font-weight="600">[1-hop wikilink] Proxy Retry Pitfall</text>
-    <text x="40" y="275" fill="#A5B4FC" font-family="'Cascadia Code', 'Consolas', monospace" font-size="12.5">03-Decisions/README.md#L12-L19</text>
+    <text x="40" y="253" fill="#E2E8F0" font-family="'Cascadia Code', 'Consolas', monospace" font-size="13" font-weight="600">[inbox:2026-12-31 #a1b2c3] Uploaded mockups to StagingPortal</text>
+    <text x="40" y="275" fill="#A5B4FC" font-family="'Cascadia Code', 'Consolas', monospace" font-size="12.5">98-Inbox/2026-12-31/a1b2c3.jsonl</text>
 
     <!-- Footer status bar inside card -->
     <line x1="24" y1="306" x2="554" y2="306" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
     <circle cx="32" cy="328" r="4" fill="#10B981"/>
-    <text x="44" y="332" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="12.5">1-line bookmarks only · model decides read_file · 3 misses = 30d cooldown</text>
+    <text x="44" y="332" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="12.5">Zero push noise · full Markdown body search · exact #Lstart-Lend ranges</text>
   </g>
 </svg>

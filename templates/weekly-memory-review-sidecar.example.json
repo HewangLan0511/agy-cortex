@@ -6,11 +6,11 @@
     "agentapi",
     "new-conversation",
     "--",
-    "Run weekly Agy Cortex memory review (v4.0): 1) Review this week's 04-Daily/ notes and 02-Projects/ files, deduplicate lessons, fix stale statuses, and keep summary/aliases current. NEVER modify 00-Core.md directly! 2) Run `python ~/.gemini/config/plugins/agy-cortex/scripts/memory_tool.py decay` (dry-run only — NEVER pass --apply without explicit user approval). 3) Run `memory_tool.py candidate-gc`, `memory_tool.py candidate-list --status ready` (surface <= 3 items in the weekly report), and `memory_tool.py fb-report --days 7` to audit recall noise and cooldowns. 4) Write a concise weekly evidence digest to `04-Daily/weekly-evidence-YYYY-WXX.md` summarizing repeated workflow friction, rule/skill conflicts, premature bounce-backs, user corrections, and `fb-report` stats from the past 7 days (input for the separate read-only rule-review automation). 5) Run `memory_tool.py build-radar --top 5`, `core-check`, and `commit`."
+    "Run weekly Agy Cortex memory review (v4.1): 1) Review this week's 04-Daily/ notes, 01-Profile/facts.md, and 02-Projects/ files, deduplicate lessons, extract newly emerged people/portals/tools into 01-Profile/facts.md via `fact-add`, fix stale statuses, and keep summary/aliases current. NEVER modify 00-Core.md directly! 2) Run `python ~/.gemini/config/plugins/agy-cortex/scripts/memory_tool.py decay` (dry-run only — NEVER pass --apply without explicit user approval). 3) Run `memory_tool.py candidate-gc` and `memory_tool.py candidate-list --status ready` (surface <= 3 items in the weekly report). 4) Write a concise weekly evidence digest to `04-Daily/weekly-evidence-YYYY-WXX.md` summarizing repeated workflow friction, rule/skill conflicts, premature bounce-backs, and user corrections from the past 7 days (input for the separate read-only rule-review automation). 5) Run `memory_tool.py build-radar --top 5`, `core-check`, and `commit`."
   ],
   "restart_policy": "always",
   "display_name": "Agy Cortex · Weekly Memory Review",
-  "description": "Weekly vault curation, recall hygiene, radar refresh, and evidence digest generation (no GEMINI.md access).",
+  "description": "Weekly vault curation, atomic-fact extraction, radar & FTS5 refresh, and evidence digest generation (no GEMINI.md access).",
   "agent_permissions": {
     "workspace_uris": [
       "file:///path/to/AgyCortex"

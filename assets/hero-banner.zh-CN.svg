@@ -38,7 +38,7 @@
   <rect x="52" y="38" width="120" height="3" rx="1.5" fill="url(#accentLineZh)"/>
 
   <!-- Eyebrow label -->
-  <text x="52" y="70" fill="#94A3B8" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif" font-size="13" font-weight="600" letter-spacing="1.6">本地优先记忆  ·  零黑洞实时召回  ·  防僵化治理  ·  V4.0</text>
+  <text x="52" y="70" fill="#94A3B8" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif" font-size="13" font-weight="600" letter-spacing="1.6">主动检索优先  ·  SQLITE FTS5 全正文  ·  防僵化治理  ·  V4.1</text>
 
   <!-- Minimalist Emblem -->
   <g transform="translate(52, 98)">
@@ -55,12 +55,12 @@
   <text x="316" y="141" fill="#818CF8" font-family="'Segoe UI', -apple-system, sans-serif" font-size="30" font-weight="600" letter-spacing="-0.4">Agy Cortex</text>
 
   <!-- Tagline -->
-  <text x="52" y="204" fill="#F8FAFC" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif" font-size="24" font-weight="600">留下私有真相，砍掉让强模型变僵化的条条框框。</text>
-  <text x="52" y="238" fill="#94A3B8" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif" font-size="18" font-weight="400">0–24h 新会话即刻可见，极简 LOCK + CORE 动态执行底线。</text>
+  <text x="52" y="204" fill="#F8FAFC" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif" font-size="24" font-weight="600">需要时自己主动查，不再靠脚本瞎联想。</text>
+  <text x="52" y="238" fill="#94A3B8" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif" font-size="18" font-weight="400">零依赖 SQLite FTS5 全正文检索 + 极简 LOCK / CORE 底线。</text>
 
   <!-- Sub-description -->
-  <text x="52" y="284" fill="#94A3B8" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif" font-size="14.5">面向 Google Antigravity 的纯本地 Obsidian 记忆与防僵化治理中枢</text>
-  <text x="52" y="308" fill="#94A3B8" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif" font-size="14.5">白天实时抓 URL 与书签召回，夜间静默提炼，每周物理只读给规则减负。</text>
+  <text x="52" y="284" fill="#94A3B8" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif" font-size="14.5">面向 Google Antigravity 的 Pull-First 本地记忆与防僵化治理中枢</text>
+  <text x="52" y="308" fill="#94A3B8" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif" font-size="14.5">砍掉每轮自动闪回噪音，毫秒级搜全库正文、facts.md 与近 14 天收件箱。</text>
 
   <!-- Honest Fact Pills Row 1 -->
   <g font-family="'Microsoft YaHei UI', 'PingFang SC', 'Cascadia Code', sans-serif" font-size="12.5" font-weight="500">
@@ -97,31 +97,31 @@
     <circle cx="22" cy="21" r="5" fill="#EF4444" opacity="0.75"/>
     <circle cx="40" cy="21" r="5" fill="#F59E0B" opacity="0.75"/>
     <circle cx="58" cy="21" r="5" fill="#10B981" opacity="0.75"/>
-    <text x="80" y="25" fill="#94A3B8" font-family="'Microsoft YaHei UI', 'Cascadia Code', sans-serif" font-size="12.5">PreInvocation · 按行号书签召回（Recall by Reference）</text>
+    <text x="80" y="25" fill="#94A3B8" font-family="'Microsoft YaHei UI', 'Cascadia Code', sans-serif" font-size="12.5">Pull-First · 主动检索（SQLite FTS5 + 98-Inbox）</text>
 
     <!-- User prompt preview -->
-    <text x="24" y="74" fill="#64748B" font-family="'Cascadia Code', Consolas, monospace" font-size="12" font-weight="600">USER TURN</text>
+    <text x="24" y="74" fill="#64748B" font-family="'Cascadia Code', Consolas, monospace" font-size="12" font-weight="600">AGENT ACTIVE QUERY</text>
     <rect x="24" y="84" width="530" height="38" rx="8" fill="#0F172A" stroke="#1E293B" stroke-width="1"/>
-    <text x="38" y="108" fill="#E2E8F0" font-family="'Microsoft YaHei UI', 'Cascadia Code', sans-serif" font-size="13.5">&gt; 为什么上次重试后刷新令牌总是提前失效？</text>
+    <text x="38" y="108" fill="#E2E8F0" font-family="'Microsoft YaHei UI', 'Cascadia Code', sans-serif" font-size="13.5">$ memory_tool.py search "StagingPortal"</text>
 
-    <!-- Injected Reference Bookmarks -->
-    <text x="24" y="150" fill="#F59E0B" font-family="'Cascadia Code', Consolas, monospace" font-size="12" font-weight="600">[Agy Cortex · Reference Bookmarks]</text>
+    <!-- Hits -->
+    <text x="24" y="150" fill="#F59E0B" font-family="'Cascadia Code', Consolas, monospace" font-size="12" font-weight="600">[FTS5 全正文 + 近 14 天 98-Inbox · 42ms]</text>
 
-    <!-- Bookmark 1 -->
+    <!-- Hit 1 -->
     <rect x="24" y="162" width="530" height="58" rx="8" fill="#1A2438" stroke="#F59E0B" stroke-opacity="0.38" stroke-width="1"/>
     <rect x="24" y="162" width="4" height="58" rx="2" fill="#F59E0B"/>
-    <text x="40" y="185" fill="#F8FAFC" font-family="'Microsoft YaHei UI', 'Cascadia Code', sans-serif" font-size="13" font-weight="600">[语义召回] 鉴权令牌生命周期 — 时钟偏移与续期阈值</text>
-    <text x="40" y="207" fill="#FCD34D" font-family="'Cascadia Code', Consolas, monospace" font-size="12.5">02-Projects/auth.md#L42-L58</text>
+    <text x="40" y="185" fill="#F8FAFC" font-family="'Microsoft YaHei UI', 'Cascadia Code', sans-serif" font-size="13" font-weight="600">[原子事实] StagingPortal — https://staging.example.org</text>
+    <text x="40" y="207" fill="#FCD34D" font-family="'Cascadia Code', Consolas, monospace" font-size="12.5">01-Profile/facts.md#L12</text>
 
-    <!-- Bookmark 2 -->
+    <!-- Hit 2 -->
     <rect x="24" y="230" width="530" height="58" rx="8" fill="#162033" stroke="#818CF8" stroke-opacity="0.35" stroke-width="1"/>
     <rect x="24" y="230" width="4" height="58" rx="2" fill="#818CF8"/>
-    <text x="40" y="253" fill="#E2E8F0" font-family="'Microsoft YaHei UI', 'Cascadia Code', sans-serif" font-size="13" font-weight="600">[1-hop 双链] 代理重试坑位备忘</text>
-    <text x="40" y="275" fill="#A5B4FC" font-family="'Cascadia Code', Consolas, monospace" font-size="12.5">03-Decisions/README.md#L12-L19</text>
+    <text x="40" y="253" fill="#E2E8F0" font-family="'Microsoft YaHei UI', 'Cascadia Code', sans-serif" font-size="13" font-weight="600">[近14天Inbox] 会话 #a1b2c3 已上传样稿并同步 URL</text>
+    <text x="40" y="275" fill="#A5B4FC" font-family="'Cascadia Code', Consolas, monospace" font-size="12.5">98-Inbox/2026-12-31/a1b2c3.jsonl</text>
 
     <!-- Footer status bar inside card -->
     <line x1="24" y1="306" x2="554" y2="306" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
     <circle cx="32" cy="328" r="4" fill="#10B981"/>
-    <text x="44" y="332" fill="#94A3B8" font-family="'Microsoft YaHei UI', sans-serif" font-size="12.5">只递 1 行书签不塞正文 · 模型决定是否 read_file · 连忽略 3 次冷却 30 天</text>
+    <text x="44" y="332" fill="#94A3B8" font-family="'Microsoft YaHei UI', sans-serif" font-size="12.5">0 推送噪音 · 全正文毫秒级倒排 · 返回精确 #L起-止 按需 read_file</text>
   </g>
 </svg>

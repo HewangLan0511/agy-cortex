@@ -24,8 +24,8 @@
   <rect x="0.75" y="0.75" width="1278.5" height="678.5" rx="19.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1.5"/>
 
   <!-- Header -->
-  <text x="44" y="48" fill="#F8FAFC" font-family="'Segoe UI', -apple-system, sans-serif" font-size="24" font-weight="700">Agy Cortex · Three-Cadence Architecture (v4.0)</text>
-  <text x="44" y="72" fill="#94A3B8" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14">Zero-blackout hook recall by day · Private-truth curation by night · Physically read-only anti-rigidity rule review each week</text>
+  <text x="44" y="48" fill="#F8FAFC" font-family="'Segoe UI', -apple-system, sans-serif" font-size="24" font-weight="700">Agy Cortex · Pull-First Three-Cadence Architecture (v4.1)</text>
+  <text x="44" y="72" fill="#94A3B8" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14">Zero push-noise + FTS5 active search by day · Atomic facts &amp; curation by night · Physically read-only rule review each week</text>
 
   <!-- ================= BAND 1: DAYTIME HOOKS ================= -->
   <rect x="36" y="94" width="1208" height="174" rx="14" fill="#111A2E" stroke="#6366F1" stroke-opacity="0.35" stroke-width="1.2"/>
@@ -45,9 +45,9 @@
 
   <!-- Day Box 2 -->
   <rect x="462" y="144" width="368" height="108" rx="10" fill="#0B1220" stroke="#818CF8" stroke-opacity="0.5" stroke-width="1.2"/>
-  <text x="478" y="169" fill="#A5B4FC" font-family="'Cascadia Code', Consolas, monospace" font-size="14" font-weight="700">PreInvocation</text>
-  <text x="478" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Tier 1 (0ms): project / decision / profile hit</text>
-  <text x="478" y="213" fill="#FCD34D" font-family="'Segoe UI', sans-serif" font-size="13">• Tier 2: 7d 98-Inbox + #Lstart-Lend bookmarks</text>
+  <text x="478" y="169" fill="#A5B4FC" font-family="'Cascadia Code', Consolas, monospace" font-size="14" font-weight="700">PreInvocation + Pull-First CLI</text>
+  <text x="478" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Zero push-flashbacks (no noisy guessing)</text>
+  <text x="478" y="213" fill="#FCD34D" font-family="'Segoe UI', sans-serif" font-size="13">• Active FTS5 search: facts + all bodies + Inbox</text>
   <text x="478" y="233" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="13">• /compact self-heal + stat-gated delta sync</text>
 
   <!-- Arrow 2->3 -->
@@ -57,7 +57,7 @@
   <rect x="894" y="144" width="334" height="108" rx="10" fill="#0B1220" stroke="#334155" stroke-width="1"/>
   <text x="910" y="169" fill="#E2E8F0" font-family="'Cascadia Code', Consolas, monospace" font-size="14" font-weight="700">Stop (Single Shared Process)</text>
   <text x="910" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Sharded 98-Inbox/ + clean URL capture</text>
-  <text x="910" y="213" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Settle bookmark hit / miss (3x → 30d cool)</text>
+  <text x="910" y="213" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Strip ?query/#fragment from captured URLs</text>
   <text x="910" y="233" fill="#6EE7B7" font-family="'Segoe UI', sans-serif" font-size="13">• scratch/_disposable/ leftover reminder</text>
 
   <!-- ================= BAND 2: NIGHTLY CONSOLIDATION ================= -->
@@ -85,7 +85,7 @@
   <!-- Night Box 3 -->
   <rect x="882" y="336" width="346" height="90" rx="10" fill="#0D121F" stroke="#334155" stroke-width="1"/>
   <text x="898" y="361" fill="#E2E8F0" font-family="'Cascadia Code', Consolas, monospace" font-size="13.5" font-weight="700">Derived Cache &amp; Backup</text>
-  <text x="898" y="384" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Rebuild 00-Radar.md + optional ONNX SQLite</text>
+  <text x="898" y="384" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Rebuild 00-Radar (+ shelf) &amp; sync FTS5</text>
   <text x="898" y="404" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="13">• Git snapshot + portable zip (00-Core untouched)</text>
 
   <!-- ================= BAND 3: WEEKLY SPLIT AUDIT ================= -->
@@ -113,5 +113,5 @@
   <text x="660" y="599" fill="#A7F3D0" font-family="'Segoe UI', sans-serif" font-size="12.5">Zero triggers ≠ useless (Fire-Hydrant Rule) · Emits ≤ 3 proposals for user approval</text>
 
   <!-- Bottom Footnote -->
-  <text x="640" y="657" text-anchor="middle" fill="#64748B" font-family="'Cascadia Code', Consolas, monospace" font-size="12">Source of truth: plain Obsidian Markdown + Git  ·  Derived index (98-Inbox/runtime/semantic_index.sqlite) excluded from VCS &amp; backups</text>
+  <text x="640" y="657" text-anchor="middle" fill="#64748B" font-family="'Cascadia Code', Consolas, monospace" font-size="12">Source of truth: plain Obsidian Markdown + Git  ·  Derived FTS5 cache (98-Inbox/runtime/fts_index.sqlite) excluded from VCS &amp; backups</text>
 </svg>
