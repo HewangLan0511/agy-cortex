@@ -67,24 +67,26 @@ def run_pre_invocation(event: dict[str, Any]) -> dict[str, Any]:
         runtime["last_compact_marker"] = curr_compact
         dirty = True
 
-    # 2. Fresh user input: parallel-session live delta sync only (zero push-flashback)
-    if curr_user_input and curr_user_input != prev_user_input:
-        latest_mtime = get_latest_inbox_mtime()
-        last_wm_mtime = float(runtime.get("last_wm_mtime") or 0.0)
-        last_wm_ts = float(runtime.get("last_wm_ts") or 0.0)
-        if latest_mtime > last_wm_mtime:
-            wm_delta, new_wm_ts = load_working_memory(
-                exclude_conv_id=conv_id,
-                since_ts=last_wm_ts,
-                max_total_chars=MAX_DELTA_WM_CHARS,
-                mode="delta",
-            )
-            if wm_delta:
-                inject_parts.append(wm_delta)
-            if new_wm_ts > last_wm_ts:
-                runtime["last_wm_ts"] = new_wm_ts
-            runtime["last_wm_mtime"] = latest_mtime
+    # 2. Parallel-session live delta sync (runs on every fresh invocationNum==0 turn,
+    #    even when user repeats a short prompt like "continue" / "继续")
+    latest_mtime = get_latest_inbox_mtime()
+    last_wm_mtime = float(runtime.get("last_wm_mtime") or 0.0)
+    last_wm_ts = float(runtime.get("last_wm_ts") or 0.0)
+    if latest_mtime > last_wm_mtime:
+        wm_delta, new_wm_ts = load_working_memory(
+            exclude_conv_id=conv_id,
+            since_ts=last_wm_ts,
+            max_total_chars=MAX_DELTA_WM_CHARS,
+            mode="delta",
+        )
+        if wm_delta:
+            inject_parts.append(wm_delta)
+        if new_wm_ts > last_wm_ts:
+            runtime["last_wm_ts"] = new_wm_ts
+        runtime["last_wm_mtime"] = latest_mtime
+        dirty = True
 
+    if curr_user_input and curr_user_input != prev_user_input:
         runtime["last_user_input"] = curr_user_input
         dirty = True
 

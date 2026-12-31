@@ -25,7 +25,26 @@
 | **运行依赖** | **100% Python 3.10+ 标准库（内置 SQLite FTS5）** · 无常驻进程 · 无需下载 ONNX/向量库 · 零常驻 MCP 开销 |
 | **可迁移规范** | `[LOCK] + [CORE]` 防僵化提示词模板、`rule-self-audit.md` 与 Tier 0/1/2 技能分层模板 *（可直接带去 Claude Code、Cursor、Codex）* |
 
-> *本项目前身为 `agy-hippocampus`（v1–v2）与 `night-index`（v3.0），现升级为 **Agy Cortex（皮层中枢 `v4.1.0`）**，**100% 向下兼容**已有 `~/NightIndex` / `~/AgyMemory` 记忆库与 `$NIGHT_INDEX_*` / `$AGY_*` 环境变量。*
+> *本项目前身为 `agy-hippocampus`（v1–v2）与 `night-index`（v3.0），现升级为 **Agy Cortex（皮层中枢 `v4.2.0`）**：**有损展示层（L1 暗号目录）+ 无损事实层（`01-Profile/facts.json` 版本账本）+ 可信检索层（标准 SQLite FTS5）**，**100% 向下兼容**已有 `~/NightIndex` / `~/AgyMemory` 记忆库与 `$NIGHT_INDEX_*` / `$AGY_*` 环境变量。*
+
+---
+
+## `v4.2.0` 终极闭环：有损展示层 · 无损事实层 · 可信检索层
+
+经过跨模型独立代码与架构终审，`v4.2.0` 在不引入任何外部依赖的前提下，同时解决了“想要灵光乍现但不想臃肿”与“事实写入不丢历史、不复活过期旧账”两大工程核心：
+
+1. **确定性 L1 脑内暗号目录（`≤ 600 字`）—— 把“灵光乍现”交给顶级大模型自己的 Attention**  
+   `SessionStart` 与 `/compact` 按静态在前顺序（最大化吃满 Prompt Cache）、各自独立限额完整装入（绝不在网址或句子中间硬截断）：**`00-Core.md`（≤800）→ `Fact Cues`（≤600）→ `00-Radar.md`（≤800）→ `48h 工作记忆`（≤960）**。
+   - **直读型（`direct`）**：稳定入口扫一眼即用（`Portal | https://staging.example.org | #F001`）。
+   - **警报核实型（`verify`）**：易变或高危雷区提醒先查原件（`[!] CAD导出 | STEP单位陷阱 | 操作前查 #F009`）。
+   - 严格按 **`pin` 置顶暗坑（超预算显式告警 `PIN_OVERFLOW`）→ 活跃雷达关联实体 → 最新事实** 装入，装不下干净标注 `(+N 条，需用时搜)`。
+2. **无损 JSON 原子事实账本（`01-Profile/facts.json` → 自动渲染只读 `facts.md`）**  
+   告别脆弱的 Markdown 正则标签：纯文本 `facts.json` 按 `(scope, key)` 隔离同一实体的不同属性，更新时追加新版本并标记 `supersedes`（历史永不丢失、`--history` 可查），并发文件锁 + 单次原子写，遇多属性歧义拒绝批量覆盖。**严禁每周 LLM 自动化直接合并改写原件**，仅输出合并候选交由用户拍板。
+3. **可信检索底座加固（5 项 P0 缺陷清零）**  
+   - 改为标准 FTS5 表正常 `DELETE`（根治 contentless 表删除留幽灵倒排），且先解析成功再事务替换；
+   - 过期过滤 `[until:]` 前置到 SQL `LIMIT` 之前，彻底移除会复活过期记录的线性扫描分支；
+   - 恢复真实浮点 BM25 排序精度，区分原文连续子串 `exact` 与 `all_terms`，取消 `facts.json` 单文件 3 条上限；
+   - 修复连续发相同短语（如“继续”）跳过并窗 delta 同步、14 天 Inbox 逐条时间戳校验与匹配度优先去重、裸 URL 脱敏以及跨窗历史数据防指令注入标示。
 
 ---
 
@@ -138,7 +157,8 @@ python scripts/install.py --uninstall
 ├── 00-Core.md                         # 上锁核心底卡（≤ 800 字符，仅用户确认后修订）
 ├── 00-Radar.md                        # 自动生成的 Top-5 详情 + 其余活跃项目总目录
 ├── 01-Profile/
-│   ├── facts.md                       # 原子事实与实体索引表（一件事一行，FTS5 最高权重）
+│   ├── facts.json                     # 唯一权威无损 JSON 原子事实账本（FTS5 最高权重，无 3 条上限）
+│   ├── facts.md                       # 脚本自动渲染的只读视图（供 Obsidian / 肉眼查阅）
 │   ├── preferences.md                 # 详细环境与开发习惯（默认 pinned 免衰减）
 │   ├── core-candidates.json           # 底卡成长观察池权威账本
 │   └── core-candidates.md             # 脚本自动渲染的可读观察本
@@ -164,8 +184,10 @@ python scripts/install.py --uninstall
 python scripts/memory_tool.py init                          # 初始化记忆库模板（含 facts.md）
 python scripts/memory_tool.py search "实体或关键词"          # Pull-First FTS5 全正文 + 近 14 天 98-Inbox 联合检索（--no-inbox / --inbox-days N）
 python scripts/memory_tool.py fts-build [--force]           # 手动同步/重建 SQLite FTS5 全文索引
-python scripts/memory_tool.py fact-add "实体名" "关键事实/网址/路径" --category 协作外援
-python scripts/memory_tool.py fact-list [过滤词]             # 查看或筛选 01-Profile/facts.md 原子事实
+python scripts/memory_tool.py fact-add "Gateway" "8317" --key gateway.port --scope dev --pin
+python scripts/memory_tool.py fact-add "Gateway" "8443" --key gateway.port --scope dev --supersedes F001
+python scripts/memory_tool.py fact-list [过滤词] [--history]  # 查看有效事实（加 --history 看全部历史版本）
+python scripts/memory_tool.py fact-cues [--max-chars 600]     # 预览确定性 L1 脑内暗号目录
 python scripts/memory_tool.py build-radar --top 5           # 重建 00-Radar.md（含书架总目录）并同步 FTS5
 python scripts/memory_tool.py core-check                    # 校验 00-Core.md 800 字红线
 python scripts/memory_tool.py candidate-list                # 查看观察中/待转正候选条款

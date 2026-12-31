@@ -38,7 +38,7 @@
   <rect x="52" y="38" width="120" height="3" rx="1.5" fill="url(#accentLineZh)"/>
 
   <!-- Eyebrow label -->
-  <text x="52" y="70" fill="#94A3B8" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif" font-size="13" font-weight="600" letter-spacing="1.6">主动检索优先  ·  SQLITE FTS5 全正文  ·  防僵化治理  ·  V4.1</text>
+  <text x="52" y="70" fill="#94A3B8" font-family="'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif" font-size="13" font-weight="600" letter-spacing="1.6">无损 JSON 账本  ·  L1 灵光暗号  ·  SQLITE FTS5  ·  V4.2</text>
 
   <!-- Minimalist Emblem -->
   <g transform="translate(52, 98)">
@@ -111,7 +111,7 @@
     <rect x="24" y="162" width="530" height="58" rx="8" fill="#1A2438" stroke="#F59E0B" stroke-opacity="0.38" stroke-width="1"/>
     <rect x="24" y="162" width="4" height="58" rx="2" fill="#F59E0B"/>
     <text x="40" y="185" fill="#F8FAFC" font-family="'Microsoft YaHei UI', 'Cascadia Code', sans-serif" font-size="13" font-weight="600">[原子事实] StagingPortal — https://staging.example.org</text>
-    <text x="40" y="207" fill="#FCD34D" font-family="'Cascadia Code', Consolas, monospace" font-size="12.5">01-Profile/facts.md#L12</text>
+    <text x="40" y="207" fill="#FCD34D" font-family="'Cascadia Code', Consolas, monospace" font-size="12.5">01-Profile/facts.json#L5</text>
 
     <!-- Hit 2 -->
     <rect x="24" y="230" width="530" height="58" rx="8" fill="#162033" stroke="#818CF8" stroke-opacity="0.35" stroke-width="1"/>

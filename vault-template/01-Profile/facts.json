@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "updated_at": "2026-01-01",
+  "items": [
+    {
+      "id": "F001",
+      "entity": "Example Portal",
+      "key": "portal.endpoint",
+      "scope": "global",
+      "category": "endpoint",
+      "value": "https://staging.example.org/console",
+      "note": "Staging dashboard accessed via built-in browser",
+      "mode": "direct",
+      "pin": true,
+      "until": "",
+      "supersedes": "",
+      "status": "active",
+      "created_at": "2026-01-01",
+      "updated_at": "2026-01-01"
+    }
+  ]
+}

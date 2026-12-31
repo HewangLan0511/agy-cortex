@@ -1,14 +1,16 @@
 ---
-title: Atomic Facts & Entity Ledger (facts)
+title: Atomic Facts & Entity Ledger (facts · Read-Only View)
 updated: 2026-01-01
-category: preference
-pinned: true
-tags: [profile, facts, entities]
+tags: [profile, facts, generated]
 ---
 
-# Atomic Facts & Entity Ledger
+# Atomic Facts & Entity Ledger (Read-Only View)
 
-> One fact per line: store recurring people, collaborators, web portals, local ports/paths, tool quirks, and standing agreements here so they never get buried inside long narrative logs.
-> Add or update via `memory_tool.py fact-add "<Entity>" "<Detail>" --category "<Tag>"`, and retrieve on demand via `memory_tool.py search "<Query>"`.
+> Auto-rendered by `memory_tool.py` from authoritative `01-Profile/facts.json`. Do NOT edit by hand.
+> Add or append versions via `memory_tool.py fact-add`, and query via `memory_tool.py search`.
 
-- **Example Portal** (endpoint | 2026-01-01): Staging dashboard at `https://staging.example.org/console`, accessed via built-in browser.
+## Pinned Critical Facts & Guardrails (1)
+- **[Example Portal]** `F001` `global/portal.endpoint` `pin`: https://staging.example.org/console — Staging dashboard accessed via built-in browser
+
+## Other Active Facts (0)
+- (None yet)

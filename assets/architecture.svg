@@ -24,7 +24,7 @@
   <rect x="0.75" y="0.75" width="1278.5" height="678.5" rx="19.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1.5"/>
 
   <!-- Header -->
-  <text x="44" y="48" fill="#F8FAFC" font-family="'Segoe UI', -apple-system, sans-serif" font-size="24" font-weight="700">Agy Cortex · Pull-First Three-Cadence Architecture (v4.1)</text>
+  <text x="44" y="48" fill="#F8FAFC" font-family="'Segoe UI', -apple-system, sans-serif" font-size="24" font-weight="700">Agy Cortex · Pull-First Three-Cadence Architecture (v4.2)</text>
   <text x="44" y="72" fill="#94A3B8" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14">Zero push-noise + FTS5 active search by day · Atomic facts &amp; curation by night · Physically read-only rule review each week</text>
 
   <!-- ================= BAND 1: DAYTIME HOOKS ================= -->
@@ -36,9 +36,9 @@
   <!-- Day Box 1 -->
   <rect x="52" y="144" width="346" height="108" rx="10" fill="#0B1220" stroke="#334155" stroke-width="1"/>
   <text x="68" y="169" fill="#E2E8F0" font-family="'Cascadia Code', Consolas, monospace" font-size="14" font-weight="700">SessionStart</text>
-  <text x="68" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Locked 00-Core.md (≤ 800 chars)</text>
-  <text x="68" y="213" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Auto Top-5 00-Radar.md</text>
-  <text x="68" y="233" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="13">• 48h working memory (topic, entities, URLs)</text>
+  <text x="68" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Core(800) → Fact Cues(600) → Radar(800)</text>
+  <text x="68" y="213" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Static-first independent budgets</text>
+  <text x="68" y="233" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="13">• 48h working memory (ref-only, clean URLs)</text>
 
   <!-- Arrow 1->2 -->
   <line x1="402" y1="198" x2="452" y2="198" stroke="#818CF8" stroke-width="2" marker-end="url(#arrowIndigo)"/>

@@ -302,6 +302,7 @@ def cmd_search(
 
     fts_hits: list[dict] = []
     fts_info: dict = {"total_files": 0, "total_chunks": 0, "elapsed_ms": 0}
+    fts_failed = False
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import fts_index as fi
@@ -314,26 +315,35 @@ def cmd_search(
             auto_sync=True,
         )
     except Exception as exc:
+        fts_failed = True
         print(f"FTS_WARN: fallback to linear scan ({type(exc).__name__}: {exc})", file=sys.stderr)
         fts_hits = []
 
     matched_rels: set[str] = {h["rel_path"] for h in fts_hits}
 
-    # Exact linear fallback only if FTS returned nothing
+    # Linear fallback ONLY when FTS failed/unavailable (never resurrects expired hits filtered by FTS!)
     linear_hits = []
-    if not fts_hits:
+    if fts_failed:
         ql = q.lower()
+        today_iso = datetime.date.today().isoformat()
+        until_re = re.compile(r"\[until:(\d{4}-\d{2}-\d{2})\]", re.IGNORECASE)
         for path in iter_memory_notes(include_archive=include_archive):
             try:
                 text = path.read_text(encoding="utf-8", errors="replace")
             except Exception:
                 continue
+            meta, _ = parse_frontmatter(text)
+            if _is_until_expired(meta.get("until")):
+                continue
             lines = text.splitlines()
-            matched_lines = [
-                (lineno, line.strip())
-                for lineno, line in enumerate(lines, start=1)
-                if ql in line.lower()
-            ]
+            matched_lines = []
+            for lineno, line in enumerate(lines, start=1):
+                if ql not in line.lower():
+                    continue
+                um = until_re.search(line)
+                if um and today_iso > um.group(1):
+                    continue
+                matched_lines.append((lineno, line.strip()))
             if not matched_lines:
                 continue
             metrics = compute_note_metrics(path)
@@ -383,8 +393,9 @@ def cmd_search(
     for h in fts_hits[:max_hits]:
         ls, le = h["line_start"], h["line_end"]
         loc = f"{h['rel_path']}#L{ls}-L{le}" if le > ls else f"{h['rel_path']}#L{ls}"
-        mode_s = f",{h['match_mode']}" if h.get("match_mode") == "partial" else ""
-        print(f"[{h['kind']}:{h['score']:.2f}{mode_s}] {loc} ({h['section']}): {h['snippet']}")
+        mode_s = f",{h['match_mode']}" if h.get("match_mode") else ""
+        sc_fmt = f"{h['score']:.4g}"
+        print(f"[{h['kind']}:{sc_fmt}{mode_s}] {loc} ({h['section']}): {h['snippet']}")
 
     if linear_hits:
         linear_hits.sort(key=lambda item: (-item[0], item[2], item[3]))
@@ -425,78 +436,95 @@ def cmd_fts_build(force: bool = False) -> int:
     return 0
 
 
-def _ensure_facts_file() -> None:
-    if FACTS_FILE.is_file():
-        return
-    header = (
-        "---\n"
-        "title: Atomic Facts & Entity Ledger (facts)\n"
-        f"updated: {datetime.date.today().isoformat()}\n"
-        "category: preference\n"
-        "pinned: true\n"
-        "tags: [profile, facts, entities]\n"
-        "---\n\n"
-        "# Atomic Facts & Entity Ledger\n\n"
-        "> One fact per line: store recurring people, collaborators, web portals, local ports/paths, tool quirks, and standing agreements here.\n"
-        "> Add or update via `memory_tool.py fact-add`, retrieve on demand via `memory_tool.py search`.\n\n"
+def cmd_fact_add(
+    entity: str,
+    detail: str,
+    *,
+    key: str = "",
+    scope: str = "global",
+    category: str = "entity",
+    note: str = "",
+    mode: str = "direct",
+    pin: bool | None = None,
+    until: str = "",
+    supersedes: str = "",
+) -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import facts_store as fs
+
+    res = fs.add_or_update_fact(
+        VAULT_DIR,
+        entity=entity,
+        value=detail,
+        key=key,
+        scope=scope,
+        category=category,
+        note=note,
+        mode=mode,
+        pin=pin,
+        until=until,
+        supersedes=supersedes,
     )
-    _atomic_write_text(FACTS_FILE, header)
-
-
-def cmd_fact_add(entity: str, detail: str, category: str = "entity") -> int:
-    ent = entity.strip()
-    det = re.sub(r"\s+", " ", detail.strip())
-    cat = (category or "entity").strip()
-    if not ent or not det:
-        print("ERROR: entity and detail are required")
+    if not res.get("ok"):
+        print(f"ERROR: {res.get('error')}")
         return 1
-    _ensure_facts_file()
-    today = datetime.date.today().isoformat()
-    new_line = f"- **{ent}** ({cat} | {today}): {det}"
-    lines = FACTS_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
-    ent_pat = re.compile(rf"^-\s+\*\*{re.escape(ent)}\*\*\s*[（(：:]", re.IGNORECASE)
-    replaced = False
-    out_lines: list[str] = []
-    for line in lines:
-        if ent_pat.match(line.strip()):
-            out_lines.append(new_line)
-            replaced = True
-        else:
-            out_lines.append(line)
-    if not replaced:
-        if out_lines and out_lines[-1].strip() != "":
-            out_lines.append("")
-        out_lines.append(new_line)
-    _atomic_write_text(FACTS_FILE, "\n".join(out_lines).rstrip() + "\n")
-    update_frontmatter(FACTS_FILE, {"updated": today})
     try:
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
         import fts_index as fi
 
         fi.sync_index(VAULT_DIR, force=False)
     except Exception:
         pass
-    action = "FACT_UPDATED" if replaced else "FACT_ADDED"
-    print(f"{action}: {new_line}")
+    it = res["item"]
+    sup_s = f" supersedes={res['superseded']}" if res.get("superseded") else ""
+    pin_s = " pin=true" if it.get("pin") else ""
+    print(
+        f"{res['action']}: id={it['id']} scope={it['scope']} key={it['key']} "
+        f"mode={it['mode']}{pin_s}{sup_s} | {it['entity']} = {it['value']}"
+    )
     return 0
 
 
-def cmd_fact_list(query: str = "") -> int:
-    if not FACTS_FILE.is_file():
-        print("FACTS_EMPTY (01-Profile/facts.md not created yet)")
+def cmd_fact_list(query: str = "", include_history: bool = False) -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import facts_store as fs
+
+    facts = fs.get_effective_facts(VAULT_DIR, include_history=include_history)
+    if not facts:
+        print("FACTS_EMPTY (01-Profile/facts.json has no active facts)")
         return 0
     ql = query.strip().lower()
     shown = 0
-    for lineno, line in enumerate(FACTS_FILE.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
-        s = line.strip()
-        if not s.startswith("- "):
+    for it in facts:
+        hay = " ".join(
+            str(it.get(k) or "") for k in ("id", "entity", "key", "scope", "category", "value", "note", "status")
+        ).lower()
+        if ql and ql not in hay:
             continue
-        if ql and ql not in s.lower():
-            continue
-        print(f"01-Profile/facts.md#L{lineno}: {s}")
+        tags = [f"{it.get('scope')}/{it.get('key')}", str(it.get("mode") or "direct")]
+        if it.get("pin"):
+            tags.append("pin")
+        if it.get("until"):
+            tags.append(f"until:{it['until']}")
+        if it.get("supersedes"):
+            tags.append(f"supersedes:{it['supersedes']}")
+        if include_history and str(it.get("status") or "active") != "active":
+            tags.append(f"status:{it.get('status')}")
+        note_s = f" — {it['note']}" if it.get("note") else ""
+        print(f"[{it.get('id')}] ({' | '.join(tags)}) {it.get('entity')}: {it.get('value')}{note_s}")
         shown += 1
     if shown == 0:
         print(f"FACTS_NO_MATCH for '{query}'" if ql else "FACTS_EMPTY")
+    return 0
+
+
+def cmd_fact_cues(max_chars: int = 600) -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import facts_store as fs
+
+    text, meta = fs.build_fact_cues(VAULT_DIR, max_chars=max_chars, lang="en")
+    if text:
+        print(text)
+    print(f"\n[cues] shown={meta['shown']}/{meta['total']} chars={len(text)}/{max_chars} pin_overflow={meta['pin_overflow']}")
     return 0
 
 
@@ -776,39 +804,59 @@ def cmd_build_radar(top: int = 5) -> int:
         meta, body = parse_frontmatter(text)
         if _is_until_expired(meta.get("until"), today=today):
             continue
+        st_low = str(meta.get("status") or "active").strip().lower()
+        if st_low in ("done", "completed", "archived"):
+            continue
         m = compute_note_metrics(path, today=today)
-        m["summary"] = _extract_note_summary(meta, body)
+        m["summary"] = _extract_note_summary(meta, body, max_len=56)
         items.append(m)
 
     items.sort(key=lambda r: (r["last_touched"], r["score"], r["path"].stem), reverse=True)
     shown = items[: max(1, top)]
     shelved_items = items[max(1, top) :]
-    shelved = len(shelved_items)
 
+    max_radar_chars = 800
     lines = [
         f"# Active Project Radar (Top {top})",
         "",
-        f"> Auto-generated by `memory_tool.py build-radar` (do NOT hand-edit). Shows Top {top} active projects plus a compact shelf directory; use `memory_tool.py search` on demand to pull deeper history, entities, or URLs.",
+        f"> Auto-generated by `memory_tool.py build-radar`. Pull deeper details via `memory_tool.py search`.",
         "",
         f"## Recently Active Projects (Top {len(shown)})",
     ]
+    used = sum(len(x) + 1 for x in lines)
+    actual_shown = 0
     if shown:
         for r in shown:
             stem = r["path"].stem
             title = r["title"]
-            status = r["status"] or "active"
             touched = r["last_touched"]
             summary = r["summary"]
-            lines.append(f"- **{title}** (`{touched}` · {status}): {summary} -> [[02-Projects/{stem}]]")
+            entry = f"- **{title}** (`{touched}`): {summary} -> [[02-Projects/{stem}]]"
+            if used + len(entry) + 1 > max_radar_chars - 120 and actual_shown > 0:
+                shelved_items.insert(0, r)
+                continue
+            lines.append(entry)
+            used += len(entry) + 1
+            actual_shown += 1
     else:
-        lines.append("- (No project notes in `02-Projects/` yet.)")
+        lines.append("- (No active project notes in `02-Projects/` yet.)")
 
+    shelved = len(shelved_items)
     if shelved > 0:
-        shelf_list = ", ".join(f"`{r['path'].stem}` ({r['title']})" for r in shelved_items)
+        shelf_parts: list[str] = []
+        prefix = f"> Shelved active projects ({shelved} additional project(s)): "
+        budget_left = max_radar_chars - used - len(prefix) - 36
+        for r in shelved_items:
+            tok = f"`{r['path'].stem}` ({r['title']})"
+            add_len = len(tok) + (2 if shelf_parts else 0)
+            if budget_left - add_len < 0:
+                break
+            shelf_parts.append(tok)
+            budget_left -= add_len
+        omitted_shelf = shelved - len(shelf_parts)
+        tail = f" (+{omitted_shelf} more)" if omitted_shelf > 0 else ""
         lines.append("")
-        lines.append(
-            f"> Shelved active projects ({shelved} additional project(s)): {shelf_list} — pull on demand via `memory_tool.py search` or `read_file`."
-        )
+        lines.append(f"{prefix}{', '.join(shelf_parts)}{tail} — pull via `memory_tool.py search`.")
 
     _atomic_write_text(RADAR_FILE, "\n".join(lines).rstrip() + "\n")
     core_chars, core_state = _core_budget_info()
@@ -823,7 +871,7 @@ def cmd_build_radar(top: int = 5) -> int:
         print(f"FTS_WARN: sync_index failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         fts_note = f" | fts=ERROR({type(exc).__name__})"
     print(
-        f"RADAR_BUILT: shown={len(shown)} total={len(items)} shelved={shelved} "
+        f"RADAR_BUILT: shown={actual_shown} total={len(items)} shelved={shelved} "
         f"| core_chars={core_chars}/{MAX_CORE_CHARS} ({core_state}){fts_note}"
     )
     return 0
@@ -1431,7 +1479,7 @@ def cmd_pack_backup(out_dir: str | None, include_persona: bool = True) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Agy Cortex CLI (v4.1 · Pull-First): local-first Obsidian memory & anti-rigidity governance helper")
+    parser = argparse.ArgumentParser(description="Agy Cortex CLI (v4.2 · Lossless JSON Facts + L1 Fact Cues + Pull-First FTS5)")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("init", help="Initialize vault folders and starter templates")
@@ -1448,13 +1496,25 @@ def main() -> int:
     p_fts = sub.add_parser("fts-build", help="Sync or rebuild the zero-dependency SQLite FTS5 full-text index")
     p_fts.add_argument("--force", action="store_true", help="Rebuild FTS5 index from scratch")
 
-    p_fadd = sub.add_parser("fact-add", help="Add or update a 1-line atomic entity/fact entry in 01-Profile/facts.md")
-    p_fadd.add_argument("entity", help="Entity or topic name (e.g. StagingPortal, Blender, Proxy)")
-    p_fadd.add_argument("detail", help="Concise factual summary, URL, path, or rule")
-    p_fadd.add_argument("--category", default="entity", help="Short category label (e.g. endpoint/tool/person/rule)")
+    p_fadd = sub.add_parser("fact-add", help="Add or append a versioned atomic fact in 01-Profile/facts.json (+ auto-render facts.md)")
+    p_fadd.add_argument("entity", help="Entity or topic name (e.g. Gateway, Portal, Blender)")
+    p_fadd.add_argument("detail", help="Exact value / URL / port / path / concise fact")
+    p_fadd.add_argument("--key", default="", help="Stable attribute key (e.g. gateway.port, portal.url)")
+    p_fadd.add_argument("--scope", default="global", help="Scope (e.g. global, dev, prod)")
+    p_fadd.add_argument("--category", default="entity", help="Short category label (e.g. endpoint/tool/person/pitfall)")
+    p_fadd.add_argument("--note", default="", help="Concise applicability note or context")
+    p_fadd.add_argument("--mode", default="direct", choices=["direct", "verify"], help="L1 cue mode: direct value or verify-before-acting")
+    p_fadd.add_argument("--pin", action="store_true", default=None, help="Pin critical fact/pitfall in L1 Fact Cues")
+    p_fadd.add_argument("--unpin", action="store_true", help="Unpin fact from L1 priority bucket")
+    p_fadd.add_argument("--until", default="", help="Optional expiry date YYYY-MM-DD")
+    p_fadd.add_argument("--supersedes", default="", help="Optional prior fact ID (e.g. F007) to supersede")
 
-    p_flist = sub.add_parser("fact-list", help="List or filter atomic facts from 01-Profile/facts.md")
+    p_flist = sub.add_parser("fact-list", help="List or filter atomic facts from 01-Profile/facts.json")
     p_flist.add_argument("query", nargs="?", default="", help="Optional substring filter")
+    p_flist.add_argument("--history", action="store_true", help="Include superseded and expired versions")
+
+    p_fcues = sub.add_parser("fact-cues", help="Preview deterministic L1 Fact Cues (<= 600 chars)")
+    p_fcues.add_argument("--max-chars", type=int, default=600, help="Hard character cap (default: 600)")
 
     p_recall = sub.add_parser("recall", help="Semantic recall + 1-hop association lookup (falls back to keyword search)")
     p_recall.add_argument("query", help="Natural-language clue to recall")
@@ -1564,9 +1624,23 @@ def main() -> int:
     if args.cmd == "fts-build":
         return cmd_fts_build(force=args.force)
     if args.cmd == "fact-add":
-        return cmd_fact_add(args.entity, args.detail, category=args.category)
+        pin_val = False if args.unpin else (True if args.pin else None)
+        return cmd_fact_add(
+            args.entity,
+            args.detail,
+            key=args.key,
+            scope=args.scope,
+            category=args.category,
+            note=args.note,
+            mode=args.mode,
+            pin=pin_val,
+            until=args.until,
+            supersedes=args.supersedes,
+        )
     if args.cmd == "fact-list":
-        return cmd_fact_list(args.query)
+        return cmd_fact_list(args.query, include_history=args.history)
+    if args.cmd == "fact-cues":
+        return cmd_fact_cues(max_chars=args.max_chars)
     if args.cmd == "recall":
         return cmd_recall(
             args.query,

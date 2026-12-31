@@ -1,11 +1,11 @@
 {
   "name": "agy-cortex",
   "displayName": "Agy Cortex",
-  "version": "4.1.0",
-  "description": "Pull-First local-first AI memory & anti-rigidity governance cortex for Google Antigravity (v4.1): zero push-flashback noise, stdlib SQLite FTS5 full-text + 98-Inbox search, 01-Profile/facts.md atomic entity ledger, locked 00-Core + Top-5/shelf 00-Radar, 48h working memory (topics, entities, clean URLs), disposable-artifact sentinel, and LOCK/CORE read-only rule self-audit.",
+  "version": "4.2.0",
+  "description": "Pull-First local AI memory & anti-rigidity governance cortex for Google Antigravity (v4.2): lossless JSON atomic facts ledger (01-Profile/facts.json) with deterministic <=600-char L1 Fact Cues for LLM Attention recall, hardened stdlib SQLite FTS5 full-text + 98-Inbox search, zero push-flashback noise, disposable-artifact sentinel, and LOCK/CORE read-only rule self-audit.",
   "suggestedPrompts": [
-    "Search my memory vault and recent 98-Inbox for past project decisions or entities",
-    "Add a new atomic fact to 01-Profile/facts.md",
+    "Search my memory vault and recent 98-Inbox for past project decisions or facts",
+    "Add a versioned atomic fact to 01-Profile/facts.json",
     "Consolidate today's 98-Inbox into long-term memory, refresh 00-Radar.md, and create a Git snapshot"
   ]
 }
