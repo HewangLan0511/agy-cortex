@@ -1,14 +1,14 @@
-# Rule Self-Audit & De-Bloat Contract (On-Demand · 0 Persistent Tokens)
+# Rule Self-Audit & Anti-Rigidity Contract (On-Demand · 0 Persistent Tokens · v4.0)
 
 > **When to read**: Load on demand during weekly review automation, after major model upgrades, or when the user explicitly requests a rule audit. Never inject this full contract into always-on prompts.
 >
-> **Guiding principle**: *Keep what models can't learn. Guard what you can't afford to break. Rethink what stronger models no longer need.*
+> **Guiding principle**: *Keep what models can't learn. Guard what you can't afford to break. Strip away rules that make strong models rigid or push solvable work back to the user.*
 
 ---
 
 ## 1. Purpose & Authority Boundary
 
-Periodically identify rules that needlessly constrain stronger models, waste turns, or contradict each other, while strictly protecting safety guardrails and explicit user contracts.
+Periodically identify rules or skill clauses that needlessly constrain stronger models, induce premature "bounce-back to user" behavior, waste turns, or contradict each other, while strictly protecting safety guardrails and explicit user contracts.
 
 - **Advisory only**: The auditor may diagnose and propose changes, but must **never** autonomously edit, disable, or downgrade any rule or hook.
 - **Separated write vs. read-only boundary**: Split weekly maintenance into two independent automations so the auditor never holds write grants:
@@ -17,15 +17,16 @@ Periodically identify rules that needlessly constrain stronger models, waste tur
 
 ---
 
-## 2. Three Orthogonal Protection Locks
+## 2. Orthogonal Protection Locks (`LOCK` / `CORE` + Legacy `PACT` / `FLEX`)
 
 Classify every rule clause by mutability, completely orthogonal to loading tier (`Tier 0 / 1 / 2`):
 
 | Lock | Scope | Examples | Audit Permission |
 | :--- | :--- | :--- | :--- |
-| **`LOCK`** | Safety boundaries & irreversible-loss protection | Privacy isolation, no hard delete, formal deliverable protection, no unauthorized rule edits | **Audit gaps and conflicts only. Never propose deleting or weakening.** |
-| **`PACT`** | Explicit user contracts & preferences | Output style, directory conventions (`scratch/_disposable/`), collaboration & approval boundaries | May suggest equivalent wording compression. **Never alter intent.** |
-| **`FLEX`** | Temporary workflow crutches for model limits or efficiency | Fixed step sequences, mandatory pre-checks, verbose skill descriptions, micro-optimizations | **Eligible for delete, relax, or merge proposals.** |
+| **`LOCK`** | Hard safety boundaries & irreversible-loss protection | Privacy isolation, no hard delete, backup before config edits, formal deliverable protection, no unauthorized rule edits, payment/auth gates | **Audit gaps and conflicts only. Never propose deleting or weakening.** |
+| **`CORE`** | Unified goal-accountability & dynamic decision loop (v4.0) | Dynamic 5-check (goal, parallel path switching, fact-vs-intent gate, cost/ROI stop-loss, leftovers & real verification) | May suggest tightening ambiguous wording or removing contradictions with skills. **Never convert back into rigid step-by-step bureaucracy or weaken goal accountability.** |
+| **`PACT`** *(optional / legacy)* | Explicit user personal contracts & preferences | Persona tone, directory conventions (`scratch/_disposable/`), collaboration & approval boundaries | May suggest equivalent wording compression. **Never alter intent.** |
+| **`FLEX`** *(optional / legacy)* | Temporary workflow crutches for model limits or efficiency | Fixed retry caps ("stop after 2 stalls"), mandatory static pre-checks, verbose skill descriptions, micro-optimizations | **Primary target for delete, relax, or merge proposals.** |
 
 ### Three Anti-Accidental-Deletion Invariants
 1. **Untagged defaults to protected**: Never infer a missing tag as `FLEX`.
@@ -37,7 +38,7 @@ Classify every rule clause by mutability, completely orthogonal to loading tier 
 ## 3. Trigger Cadence & Audit Scope
 
 - **Cadence**: Run as a dedicated, strictly read-only weekly automation right after weekly memory review writes `04-Daily/weekly-evidence-YYYY-WXX.md` (inspecting the past 7 days of `04-Daily/` notes and weekly evidence digests, looking back up to 30 days when needed), plus on-demand runs after major model upgrades, major rule overhauls, or explicit user requests. Stay silent when no evidenced issue exists.
-- **Scope**: Tier 0 always-on rules (`GEMINI.md`), Tier 1 active skill `description` lines, and overlap between text rules and deterministic hooks (e.g., `scratch/_disposable/` sentinel).
+- **Scope**: Tier 0 always-on rules (`GEMINI.md`), Tier 1 active skill `description` lines (checking for control-flow overreach where a skill tells the main agent to stop/ask), and overlap between text rules and deterministic hooks (e.g., `scratch/_disposable/` sentinel).
 
 ---
 
@@ -45,6 +46,8 @@ Classify every rule clause by mutability, completely orthogonal to loading tier 
 
 | Signal | Valid Verifiable Evidence | Invalid Grounds (Forbidden) |
 | :--- | :--- | :--- |
+| **Premature bounce-back / rigidity** | A rule or skill clause caused the agent to stop on one failed channel and ask the user for recoverable facts (URLs, paths, logs) instead of switching channels or searching `98-Inbox/` | Agent genuinely lacked user intent or `[LOCK]` permission |
+| **Skill control-flow overreach** | A skill manual instructed "stop and ask user" on tool failure, contradicting `[CORE]` parallel path switching | Skill merely documented its own tool prerequisite |
 | **Forced detour** | A rule required an extra call/step whose output was unused, and omitting it yields an equivalent result | Task merely felt slow |
 | **Rule conflict** | One task hit mutually exclusive clauses, causing backtracking, repeated confirmations, or wrong aborts | Two clauses merely read differently |
 | **Duplicate guard** | A deterministic hook's observed behavior covers the same condition including failure/edge branches | A similarly named hook merely exists |
@@ -64,10 +67,10 @@ Classify every rule clause by mutability, completely orthogonal to loading tier 
 
 To break self-review blind spots on major model generations or large cleanups, you may send a **whitelist-abstracted rule skeleton** to an independent second model:
 
-- **Keep**: obligation strength, priority, lock tag (`LOCK`/`PACT`/`FLEX`), trigger conditions, exceptions, reversibility, and rule-to-rule / rule-to-hook dependencies:
+- **Keep**: obligation strength, priority, lock tag (`LOCK`/`CORE`/`PACT`/`FLEX`), trigger conditions, exceptions, reversibility, and rule-to-rule / rule-to-hook dependencies:
   ```yaml
-  R01: {lock: FLEX, when: SIMPLE_TASK, require: MINIMIZE_CALLS}
-  R02: {lock: FLEX, when: ALL_TASKS, require: FULL_PRECHECK}
+  R01: {lock: FLEX, when: CHANNEL_ERROR, require: STOP_AND_ASK_USER}
+  R02: {lock: CORE, when: OBSTACLE, require: SWITCH_PARALLEL_CHANNEL_IF_ROI_POSITIVE}
   H01: {when: CLEAN_STOP_NONEMPTY_DISPOSABLE, action: REMIND_RECYCLE}
   ```
 - **Strip completely**: user names, identities, real file paths, repo/project names, raw transcripts, personal memory, credentials, and identifying business facts. If a clause cannot be safely abstracted, keep it local and do not export it.

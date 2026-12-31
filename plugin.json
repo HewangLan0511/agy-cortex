@@ -1,10 +1,10 @@
 {
-  "name": "night-index",
-  "displayName": "Night Index",
-  "version": "3.0.0",
-  "description": "Local-first memory & read-only rule review for Google Antigravity (v3.0): locked 00-Core + Top-5 00-Radar, 48h live working memory, recall by reference (#Lstart-Lend bookmarks) with 3-layer feedback loop, disposable-artifact sentinel, and LOCK/PACT/FLEX rule self-audit. Python stdlib by default, Obsidian-compatible, no daemon, no MCP server required.",
+  "name": "agy-cortex",
+  "displayName": "Agy Cortex",
+  "version": "4.0.0",
+  "description": "Local-first AI memory & anti-rigidity governance cortex for Google Antigravity (v4.0): locked 00-Core + Top-5 00-Radar, zero-blackout 48h working memory (topics, entities, clean URLs) & live 98-Inbox search, recall by reference (#Lstart-Lend bookmarks) with 3-layer feedback loop, disposable-artifact sentinel, and LOCK/CORE/FLEX rule self-audit. Python stdlib by default, Obsidian-compatible, no daemon, no MCP server required.",
   "suggestedPrompts": [
-    "Search my cross-project memory for previous architectural decisions",
+    "Search my cross-project memory and recent 98-Inbox for previous architectural decisions",
     "Record a new preference candidate in the observation pool",
     "Consolidate today's 98-Inbox into long-term memory, refresh 00-Radar.md, and create a Git snapshot"
   ]

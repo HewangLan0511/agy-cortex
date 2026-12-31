@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automated end-to-end test suite for Night Index (night-index v3.0, stdlib unittest only)."""
+"""Automated end-to-end test suite for Agy Cortex (agy-cortex v4.0, stdlib unittest only)."""
 
 from __future__ import annotations
 
@@ -40,13 +40,15 @@ def run_script(
     )
 
 
-class TestNightIndexV3(unittest.TestCase):
+class TestAgyCortexV4(unittest.TestCase):
     def setUp(self) -> None:
         self._td = tempfile.TemporaryDirectory()
         self.tmp = Path(self._td.name)
         self.vault = self.tmp / "vault"
-        self.env = dict(os.environ, NIGHT_INDEX_VAULT=str(self.vault))
+        self.env = dict(os.environ, AGY_CORTEX_VAULT=str(self.vault))
+        self.env.pop("NIGHT_INDEX_VAULT", None)
         self.env.pop("AGY_MEMORY_VAULT", None)
+        self.env.pop("AGY_CORTEX_DISPOSABLE_SENTINEL", None)
         self.env.pop("NIGHT_INDEX_DISPOSABLE_SENTINEL", None)
         self.env.pop("AGY_DISPOSABLE_SENTINEL", None)
         run_script("memory_tool.py", ["init"], env=self.env)
@@ -57,16 +59,22 @@ class TestNightIndexV3(unittest.TestCase):
     def test_manifests_valid_json(self) -> None:
         plugin = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))
         hooks = json.loads((REPO_ROOT / "hooks.json").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["name"], "night-index")
-        self.assertEqual(plugin["displayName"], "Night Index")
-        self.assertEqual(plugin["version"], "3.0.0")
-        self.assertIn("SessionStart", hooks["night-index"])
-        self.assertIn("PreInvocation", hooks["night-index"])
-        self.assertIn("Stop", hooks["night-index"])
-        self.assertTrue((REPO_ROOT / "skills" / "night-index" / "SKILL.md").is_file())
+        self.assertEqual(plugin["name"], "agy-cortex")
+        self.assertEqual(plugin["displayName"], "Agy Cortex")
+        self.assertEqual(plugin["version"], "4.0.0")
+        self.assertIn("SessionStart", hooks["agy-cortex"])
+        self.assertIn("PreInvocation", hooks["agy-cortex"])
+        self.assertIn("Stop", hooks["agy-cortex"])
+        self.assertTrue((REPO_ROOT / "skills" / "agy-cortex" / "SKILL.md").is_file())
         self.assertTrue((REPO_ROOT / "references" / "rule-self-audit.md").is_file())
         self.assertTrue((REPO_ROOT / "templates" / "GEMINI.tier0.example.md").is_file())
         self.assertTrue((REPO_ROOT / "templates" / "skills-index.example.md").is_file())
+
+        # Anti-rigidity Tier 0 baseline must contain [LOCK] and [CORE] without mechanical retry caps
+        tier0 = (REPO_ROOT / "templates" / "GEMINI.tier0.example.md").read_text(encoding="utf-8")
+        self.assertIn("[LOCK]", tier0)
+        self.assertIn("[CORE]", tier0)
+        self.assertNotIn("2 consecutive stalls", tier0)
 
         # Separated weekly automations: memory review writes vault (no GEMINI.md), rule review is strictly read-only
         mem_weekly = json.loads(
@@ -441,7 +449,7 @@ class TestNightIndexV3(unittest.TestCase):
         )
 
         # Ensure no local model is picked up in CI / clean user machine
-        clean_env = dict(self.env, NIGHT_INDEX_EMBED_MODEL_DIR=str(self.tmp / "no-model"))
+        clean_env = dict(self.env, AGY_CORTEX_EMBED_MODEL_DIR=str(self.tmp / "no-model"))
 
         # build-radar skips expired project and succeeds without a model
         radar_out = run_script("memory_tool.py", ["build-radar", "--top", "5"], env=clean_env).stdout
@@ -624,7 +632,7 @@ class TestNightIndexV3(unittest.TestCase):
         self.assertFalse(any(r.startswith("04-Daily/") for r in rels))
 
     def test_v23_two_tier_bookmarks_sec0_and_feedback_loop(self) -> None:
-        clean_env = dict(self.env, NIGHT_INDEX_EMBED_MODEL_DIR=str(self.tmp / "no-model"))
+        clean_env = dict(self.env, AGY_CORTEX_EMBED_MODEL_DIR=str(self.tmp / "no-model"))
 
         # 1. Section chunking tracks exact 1-indexed line_start/line_end and sec_idx
         (self.vault / "02-Projects" / "target-doc.md").write_text(
@@ -809,11 +817,13 @@ class TestNightIndexV3(unittest.TestCase):
         self.assertIn("unrelated dinner chat", rules_out)
 
     def test_v30_disposable_sentinel_legacy_compat_and_installer(self) -> None:
-        # 1. Verify installer copies references/ & templates/, notices legacy plugin, and cleans it with --cleanup-legacy
+        # 1. Verify installer copies references/ & templates/, notices both legacy plugins, and cleans them with --cleanup-legacy
         plugins_dir = self.tmp / "plugins_out"
-        legacy_dir = plugins_dir / "agy-hippocampus"
-        legacy_dir.mkdir(parents=True, exist_ok=True)
-        (legacy_dir / "plugin.json").write_text("{}", encoding="utf-8")
+        legacy_dir1 = plugins_dir / "agy-hippocampus"
+        legacy_dir2 = plugins_dir / "night-index"
+        for ld in (legacy_dir1, legacy_dir2):
+            ld.mkdir(parents=True, exist_ok=True)
+            (ld / "plugin.json").write_text("{}", encoding="utf-8")
 
         inst1 = run_script(
             "install.py",
@@ -821,9 +831,10 @@ class TestNightIndexV3(unittest.TestCase):
             env=self.env,
         ).stdout
         self.assertIn("--cleanup-legacy", inst1)
-        self.assertTrue(legacy_dir.exists())
+        self.assertTrue(legacy_dir1.exists())
+        self.assertTrue(legacy_dir2.exists())
 
-        installed = plugins_dir / "night-index"
+        installed = plugins_dir / "agy-cortex"
         self.assertTrue((installed / "references" / "rule-self-audit.md").is_file())
         self.assertTrue((installed / "templates" / "GEMINI.tier0.example.md").is_file())
         self.assertTrue((installed / "templates" / "skills-index.example.md").is_file())
@@ -836,14 +847,18 @@ class TestNightIndexV3(unittest.TestCase):
             env=self.env,
         ).stdout
         self.assertIn("Removed legacy plugin directory", inst2)
-        self.assertFalse(legacy_dir.exists())
+        self.assertFalse(legacy_dir1.exists())
+        self.assertFalse(legacy_dir2.exists())
 
-        # Legacy AGY_MEMORY_VAULT env fallback still works seamlessly
-        legacy_vault = self.tmp / "legacy_vault"
-        legacy_env = dict(os.environ, AGY_MEMORY_VAULT=str(legacy_vault))
-        legacy_env.pop("NIGHT_INDEX_VAULT", None)
-        run_script("memory_tool.py", ["init"], env=legacy_env)
-        self.assertTrue((legacy_vault / "00-Core.md").is_file())
+        # Legacy NIGHT_INDEX_VAULT & AGY_MEMORY_VAULT env fallbacks still work seamlessly
+        for legacy_var in ("NIGHT_INDEX_VAULT", "AGY_MEMORY_VAULT"):
+            legacy_vault = self.tmp / f"legacy_{legacy_var.lower()}"
+            legacy_env = dict(os.environ, **{legacy_var: str(legacy_vault)})
+            legacy_env.pop("AGY_CORTEX_VAULT", None)
+            if legacy_var == "AGY_MEMORY_VAULT":
+                legacy_env.pop("NIGHT_INDEX_VAULT", None)
+            run_script("memory_tool.py", ["init"], env=legacy_env)
+            self.assertTrue((legacy_vault / "00-Core.md").is_file())
 
         # 2. Stop hook disposable sentinel boundary suite
         art_dir = self.tmp / "artifact_conv_v24"
@@ -915,8 +930,8 @@ class TestNightIndexV3(unittest.TestCase):
         r_sub = json.loads(run_script("stop_capture.py", stdin_obj=dict(base_ev, isSubagent=True), env=self.env).stdout)
         self.assertEqual(r_sub, {})
 
-        # Opt-out via NIGHT_INDEX_DISPOSABLE_SENTINEL=0 and legacy AGY_DISPOSABLE_SENTINEL=0 -> allow {}
-        for var in ("NIGHT_INDEX_DISPOSABLE_SENTINEL", "AGY_DISPOSABLE_SENTINEL"):
+        # Opt-out via AGY_CORTEX_DISPOSABLE_SENTINEL=0 and legacy vars -> allow {}
+        for var in ("AGY_CORTEX_DISPOSABLE_SENTINEL", "NIGHT_INDEX_DISPOSABLE_SENTINEL", "AGY_DISPOSABLE_SENTINEL"):
             off_env = dict(self.env, **{var: "0"})
             r_off = json.loads(run_script("stop_capture.py", stdin_obj=base_ev, env=off_env).stdout)
             self.assertEqual(r_off, {})
@@ -954,6 +969,103 @@ class TestNightIndexV3(unittest.TestCase):
                 else:
                     link_path.unlink(missing_ok=True)
         self.assertTrue((outside / "secret.txt").is_file())
+
+    def test_v40_zero_blackout_inbox_urls_profile_and_coverage(self) -> None:
+        clean_env = dict(self.env, AGY_CORTEX_EMBED_MODEL_DIR=str(self.tmp / "no-model"))
+
+        # 1. Stop hook captures query/fragment-stripped URLs & BROWSER_HOST_FACTS origins while ignoring localhost
+        tr_urls = self.tmp / "tr_urls.jsonl"
+        now_dt = datetime.datetime.now(datetime.timezone.utc)
+        t1 = (now_dt - datetime.timedelta(hours=5)).isoformat()
+        t2 = (now_dt - datetime.timedelta(hours=4, minutes=50)).isoformat()
+        tr_urls.write_text(
+            json.dumps({
+                "step_index": 1,
+                "type": "USER_INPUT",
+                "created_at": t1,
+                "content": "<USER_REQUEST>Open DesignHub at https://designhub.example.org/board/42?token=SECRET#top and check http://127.0.0.1:9876/local</USER_REQUEST>",
+            }) + "\n"
+            + json.dumps({
+                "step_index": 2,
+                "type": "SYSTEM",
+                "created_at": t1,
+                "content": "BROWSER_HOST_FACTS visited_origins=['https://review.example.org/thread/99?auth=abc']",
+            }) + "\n"
+            + json.dumps({
+                "step_index": 3,
+                "type": "PLANNER_RESPONSE",
+                "created_at": t1,
+                "content": "Opened DesignHub and synced feedback.",
+            }) + "\n"
+            + json.dumps({
+                "step_index": 4,
+                "type": "USER_INPUT",
+                "created_at": t2,
+                "content": "<USER_REQUEST>Great, wrap it up</USER_REQUEST>",
+            }) + "\n",
+            encoding="utf-8",
+        )
+        run_script(
+            "stop_capture.py",
+            stdin_obj={"conversationId": "urlconv1abcd", "isSubagent": False, "transcriptPath": str(tr_urls)},
+            env=clean_env,
+        )
+
+        # Verify query/fragment stripped from both text and urls, and localhost excluded from urls
+        today = datetime.date.today().isoformat()
+        shard = self.vault / "98-Inbox" / today / "urlconv1.jsonl"
+        self.assertTrue(shard.is_file())
+        raw_shard = shard.read_text(encoding="utf-8")
+        first_rec = json.loads(raw_shard.splitlines()[0])
+        self.assertIn("https://designhub.example.org/board/42", first_rec.get("urls", []))
+        self.assertIn("https://review.example.org/thread/99", first_rec.get("urls", []))
+        self.assertFalse(any("127.0.0.1" in u for u in first_rec.get("urls", [])))
+        self.assertNotIn("SECRET", raw_shard)
+        self.assertNotIn("auth=abc", raw_shard)
+
+        # 2. SessionStart 2h-24h working memory preserves Topic anchor + Latest + Entities + clean URLs
+        ss = json.loads(
+            run_script("session_start.py", stdin_obj={"conversationId": "new_win_1", "isSubagent": False}, env=clean_env).stdout
+        )
+        ss_msg = ss["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("DesignHub", ss_msg)
+        self.assertIn("https://designhub.example.org/board/42", ss_msg)
+        self.assertIn("Topic", ss_msg)
+
+        # 3. PreInvocation Tier 1 scans 01-Profile/preferences.md & Tier 2 surfaces recent 7d 98-Inbox bookmark
+        (self.vault / "01-Profile" / "preferences.md").write_text(
+            "---\ntitle: Preferences\npinned: true\n---\n\n"
+            "- **Staging Portal Endpoint**: Always open `https://staging.example.org/console` in built-in browser.\n",
+            encoding="utf-8",
+        )
+        pre = json.loads(
+            run_script(
+                "pre_invocation.py",
+                stdin_obj={
+                    "conversationId": "new_win_2",
+                    "invocationNum": 0,
+                    "isSubagent": False,
+                    "lastUserInput": "Check DesignHub and Staging Portal",
+                },
+                env=clean_env,
+            ).stdout
+        )
+        pre_msg = pre["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("01-Profile/preferences.md", pre_msg)
+        self.assertIn("staging.example.org/console", pre_msg)
+        self.assertIn("recent 7d inbox", pre_msg)
+        self.assertIn("https://designhub.example.org/board/42", pre_msg)
+        self.assertIn("miss != absent", pre_msg)
+
+        # 4. memory_tool.py search unifies notes + 98-Inbox and prints [coverage] watermark
+        s_hit = run_script("memory_tool.py", ["search", "DesignHub"], env=clean_env).stdout
+        self.assertIn("urlconv1", s_hit)
+        self.assertIn("https://designhub.example.org/board/42", s_hit)
+        self.assertIn("[coverage]", s_hit)
+
+        s_no_ib = run_script("memory_tool.py", ["search", "DesignHub", "--no-inbox", "--lexical"], env=clean_env).stdout
+        self.assertIn("NO_MATCHES", s_no_ib)
+        self.assertIn("[coverage]", s_no_ib)
 
 
 if __name__ == "__main__":

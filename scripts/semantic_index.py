@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Optional offline semantic index, explicit [[wikilink]] graph & feedback engine for Night Index (v3.0).
+"""Optional offline semantic index, explicit [[wikilink]] graph & feedback engine for Agy Cortex (v4.0).
 
 Design principles:
-- Markdown vault ($NIGHT_INDEX_VAULT, legacy $AGY_MEMORY_VAULT, ~/NightIndex, or ~/AgyMemory) remains the sole source of truth.
+- Markdown vault ($AGY_CORTEX_VAULT, legacy $NIGHT_INDEX_VAULT / $AGY_MEMORY_VAULT, ~/AgyCortex, or existing ~/NightIndex / ~/AgyMemory) remains the sole source of truth.
 - Explicit user correction rules live in plain-text JSON (01-Profile/flashback-rules.json),
   so they are Git-versioned, auditable, reversible, and backed up with zero binaries.
 - Derived SQLite index lives under 98-Inbox/runtime/semantic_index.sqlite
   (automatically excluded from Git history and portable zip backups), holding section vectors,
   explicit [[wikilink]] edges, compiled negative-anchor vectors, and implicit feedback stats.
 - Bring-Your-Own-Model (BYOM): drop any standard ONNX sentence-embedding model
-  (model.onnx + tokenizer.json) into $NIGHT_INDEX_EMBED_MODEL_DIR (or legacy $AGY_EMBED_MODEL_DIR)
+  (model.onnx + tokenizer.json) into $AGY_CORTEX_EMBED_MODEL_DIR (or legacy $NIGHT_INDEX_EMBED_MODEL_DIR / $AGY_EMBED_MODEL_DIR)
   or <plugin>/models/. No model binaries are bundled; no daemon or network access at runtime.
 - Section-level chunking (by `##` / `###` headings) tracks exact 1-indexed line ranges
   (`line_start`, `line_end`) and canonical `sec_idx` so wikilinks always point to section 0.
@@ -51,7 +51,8 @@ WHITESPACE_RE = re.compile(r"\s+")
 
 GENERIC_TAGS = {
     "project", "projects", "plugin", "plugins", "antigravity", "hippocampus",
-    "night-index", "nightindex", "decisions", "decision", "profile", "archive",
+    "night-index", "nightindex", "agy-cortex", "agycortex", "cortex",
+    "decisions", "decision", "profile", "archive",
     "archived", "task", "note", "notes", "local", "windows", "macos", "linux",
     "python", "node", "git",
 }
@@ -122,14 +123,16 @@ CREATE INDEX IF NOT EXISTS idx_fb_stats_rel ON flashback_stats(rel_path);
 
 
 def default_vault_dir() -> Path:
-    for var in ("NIGHT_INDEX_VAULT", "AGY_MEMORY_VAULT"):
+    for var in ("AGY_CORTEX_VAULT", "NIGHT_INDEX_VAULT", "AGY_MEMORY_VAULT"):
         env_vault = os.environ.get(var, "").strip()
         if env_vault:
             return Path(env_vault).expanduser()
-    preferred = Path.home() / "NightIndex"
-    legacy = Path.home() / "AgyMemory"
-    if not preferred.exists() and legacy.exists():
-        return legacy
+    preferred = Path.home() / "AgyCortex"
+    if preferred.exists():
+        return preferred
+    for legacy in (Path.home() / "NightIndex", Path.home() / "AgyMemory"):
+        if legacy.exists():
+            return legacy
     return preferred
 
 
@@ -221,12 +224,12 @@ def resolve_model_paths() -> tuple[Path, Path, Path] | None:
     """Locate user-supplied ONNX embedding model directory (read-only).
 
     Search order:
-    1. $NIGHT_INDEX_EMBED_MODEL_DIR (or legacy $AGY_EMBED_MODEL_DIR)
+    1. $AGY_CORTEX_EMBED_MODEL_DIR (or legacy $NIGHT_INDEX_EMBED_MODEL_DIR / $AGY_EMBED_MODEL_DIR)
     2. <plugin_root>/models/
     Returns (model_dir, model_onnx_path, tokenizer_json_path) or None.
     """
     candidates: list[Path] = []
-    for var in ("NIGHT_INDEX_EMBED_MODEL_DIR", "AGY_EMBED_MODEL_DIR"):
+    for var in ("AGY_CORTEX_EMBED_MODEL_DIR", "NIGHT_INDEX_EMBED_MODEL_DIR", "AGY_EMBED_MODEL_DIR"):
         env_dir = os.environ.get(var, "").strip()
         if env_dir:
             candidates.append(Path(env_dir).expanduser())
@@ -246,8 +249,8 @@ def resolve_model_paths() -> tuple[Path, Path, Path] | None:
 
 
 def resolve_query_prefix(model_dir: Path | None) -> str:
-    """Resolve optional retrieval query prefix via $NIGHT_INDEX_EMBED_QUERY_PREFIX (or legacy $AGY_EMBED_QUERY_PREFIX) or model heuristics."""
-    for var in ("NIGHT_INDEX_EMBED_QUERY_PREFIX", "AGY_EMBED_QUERY_PREFIX"):
+    """Resolve optional retrieval query prefix via $AGY_CORTEX_EMBED_QUERY_PREFIX (or legacy vars) or model heuristics."""
+    for var in ("AGY_CORTEX_EMBED_QUERY_PREFIX", "NIGHT_INDEX_EMBED_QUERY_PREFIX", "AGY_EMBED_QUERY_PREFIX"):
         if var in os.environ:
             return os.environ[var]
     if model_dir is None:
@@ -263,8 +266,8 @@ def resolve_query_prefix(model_dir: Path | None) -> str:
 
 
 def resolve_pooling(model_dir: Path | None) -> str:
-    """Resolve pooling mode ('cls' or 'mean') via $NIGHT_INDEX_EMBED_POOLING (or legacy $AGY_EMBED_POOLING) or model heuristics."""
-    for var in ("NIGHT_INDEX_EMBED_POOLING", "AGY_EMBED_POOLING"):
+    """Resolve pooling mode ('cls' or 'mean') via $AGY_CORTEX_EMBED_POOLING (or legacy vars) or model heuristics."""
+    for var in ("AGY_CORTEX_EMBED_POOLING", "NIGHT_INDEX_EMBED_POOLING", "AGY_EMBED_POOLING"):
         env_pool = os.environ.get(var, "").strip().lower()
         if env_pool in ("cls", "mean"):
             return env_pool

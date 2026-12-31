@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Shared utilities for Night Index (night-index v3.0) hooks:
-- Cross-platform vault resolution ($NIGHT_INDEX_VAULT, legacy $AGY_MEMORY_VAULT, ~/NightIndex, or existing ~/AgyMemory)
+"""Shared utilities for Agy Cortex (agy-cortex v4.0) hooks:
+- Cross-platform vault resolution ($AGY_CORTEX_VAULT, legacy $NIGHT_INDEX_VAULT / $AGY_MEMORY_VAULT, ~/AgyCortex, or existing ~/NightIndex / ~/AgyMemory)
 - Dual-card anti-bloat surface memory (00-Core.md locked + 00-Radar.md auto Top-N, legacy fallback)
-- L1 sliding 48h cross-session working memory with progressive temporal resolution
+- L1 sliding 48h cross-session working memory with topic anchors, salient entities, and clean URLs
+- Unified recent 98-Inbox search (eliminates 0-24h visibility blackout before nightly curation)
 - Sharded 98-Inbox/YYYY-MM-DD/<convId>.jsonl reader (backward compatible with flat files)
 - Per-conversation sharded runtime state with atomic writes (single-writer safe)
 - Read-only SQLite / transcript probes for subagent detection & /compact checkpoints
@@ -25,14 +26,16 @@ from typing import Any
 
 
 def get_vault_dir() -> Path:
-    for var in ("NIGHT_INDEX_VAULT", "AGY_MEMORY_VAULT"):
+    for var in ("AGY_CORTEX_VAULT", "NIGHT_INDEX_VAULT", "AGY_MEMORY_VAULT"):
         env_val = os.environ.get(var, "").strip()
         if env_val:
             return Path(env_val).expanduser()
-    preferred = Path.home() / "NightIndex"
-    legacy = Path.home() / "AgyMemory"
-    if not preferred.exists() and legacy.exists():
-        return legacy
+    preferred = Path.home() / "AgyCortex"
+    if preferred.exists():
+        return preferred
+    for legacy in (Path.home() / "NightIndex", Path.home() / "AgyMemory"):
+        if legacy.exists():
+            return legacy
     return preferred
 
 
@@ -48,8 +51,8 @@ RUNTIME_DIR = INBOX_DIR / "runtime"
 
 MAX_CORE_CHARS = 800
 MAX_IMPRESSIONS_CHARS = 2500
-MAX_WORKING_MEMORY_CHARS = 700
-MAX_DELTA_WM_CHARS = 500
+MAX_WORKING_MEMORY_CHARS = 960
+MAX_DELTA_WM_CHARS = 580
 WORKING_MEMORY_WINDOW_SEC = 48 * 3600
 MAX_RUNTIME_FILES = 200
 CHECKPOINT_STEP_TYPE = 23
@@ -61,6 +64,57 @@ SAFE_ID_RE = re.compile(r"[^A-Za-z0-9._-]+")
 MD_IMG_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]*\)")
 WHITESPACE_RE = re.compile(r"\s+")
+PUBLIC_URL_RE = re.compile(r"https?://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~:/@!$&+,\;=%-]*)?", re.IGNORECASE)
+ENTITY_TOKEN_RE = re.compile(r"\b[A-Z][A-Za-z0-9._-]{2,24}\b")
+IGNORED_ENTITIES = {
+    "The", "This", "That", "With", "From", "Into", "True", "False", "None", "Null",
+    "Windows", "MacOS", "Linux", "PowerShell", "Python", "Node", "Json", "Markdown", "Path", "File",
+    "System", "Error", "Warning", "Status", "Ready", "Done", "Pass", "Fail",
+    "Antigravity", "Cortex", "AgyCortex", "NightIndex", "User", "Model", "Agent", "Tool", "Session", "Step",
+    "Local", "Global", "Default", "Config", "Memory", "Inbox", "Archive", "Script",
+    "Http", "Https", "Html", "Css", "Svg", "Png", "Webp", "Pdf", "Docx", "Pptx",
+    "Check", "Checked", "Ignored", "Open", "Opened", "Show", "Read", "Write", "Make", "Build",
+    "Run", "Fix", "Fixed", "Finished", "Great", "Continue", "Keep", "What", "Where", "When", "Why", "How",
+}
+
+
+def extract_clean_urls(text: str, max_items: int = 3) -> list[str]:
+    """Extract public http(s) URLs stripped of query/fragment to prevent token leakage."""
+    if not text:
+        return []
+    found: list[str] = []
+    seen: set[str] = set()
+    for raw in PUBLIC_URL_RE.findall(text):
+        cleaned = raw.split("?", 1)[0].split("#", 1)[0].rstrip(".,;:!?)`\"'")
+        low = cleaned.lower()
+        if any(skip in low for skip in ("localhost", "127.0.0.1", "0.0.0.0", "vertexaisearch.cloud.google.com")):
+            continue
+        if len(cleaned) < 11 or low in seen:
+            continue
+        seen.add(low)
+        found.append(cleaned)
+        if len(found) >= max_items:
+            break
+    return found
+
+
+def extract_salient_entities(texts: list[str], max_items: int = 3) -> list[str]:
+    """Extract lightweight proper-noun / product entities from recent conversation turns."""
+    counts: dict[str, tuple[int, str]] = {}
+    for t in texts:
+        if not t:
+            continue
+        for tok in ENTITY_TOKEN_RE.findall(t):
+            if tok in IGNORED_ENTITIES or (tok.isupper() and len(tok) <= 3):
+                continue
+            low = tok.lower()
+            prev = counts.get(low)
+            if prev:
+                counts[low] = (prev[0] + 1, prev[1])
+            else:
+                counts[low] = (1, tok)
+    ranked = sorted(counts.values(), key=lambda x: (-x[0], x[1]))
+    return [tok for _, tok in ranked[:max_items]]
 
 
 def read_stdin_event() -> dict[str, Any]:
@@ -468,13 +522,13 @@ def load_impressions_text(reason: str = "start") -> tuple[str, str]:
 
     if reason == "compact":
         header = (
-            "[Night Index · Core & Radar Re-anchored After /compact]\n"
+            "[Agy Cortex · Core & Radar Re-anchored After /compact]\n"
             f"Context compaction detected. Re-anchored locked core card & dynamic radar from {VAULT_DIR}.\n\n"
         )
         return header + content, digest
 
     header = (
-        "[Night Index · Core & Radar Loaded]\n"
+        "[Agy Cortex · Core & Radar Loaded]\n"
         f"Below are the locked core card and Top-N active project radar (local vault: {VAULT_DIR}). "
         "Do not recite them unprompted; read deeper notes on demand via recall bookmarks or memory_tool.py search.\n\n"
     )
@@ -651,7 +705,7 @@ def load_working_memory(
             continue
         bucket = by_conv.setdefault(
             conv,
-            {"conv": conv, "ws": "", "last_ts": 0.0, "users": [], "last_assistant": ""},
+            {"conv": conv, "ws": "", "last_ts": 0.0, "users": [], "assistants": [], "urls": []},
         )
         ws = str(item.get("ws") or "").strip()
         if ws:
@@ -663,7 +717,15 @@ def load_working_memory(
         if role == "user" and text:
             bucket["users"].append((ts, text))
         elif role == "assistant" and text:
-            bucket["last_assistant"] = text
+            bucket["assistants"].append((ts, text))
+        raw_urls = item.get("urls")
+        if isinstance(raw_urls, list):
+            for u in raw_urls:
+                if isinstance(u, str) and u and u not in bucket["urls"]:
+                    bucket["urls"].append(u)
+        for u in extract_clean_urls(text, max_items=2):
+            if u not in bucket["urls"]:
+                bucket["urls"].append(u)
 
     if not by_conv:
         return "", latest_ts
@@ -680,29 +742,60 @@ def load_working_memory(
         rel_time = _format_rel_time(c["last_ts"], now)
         ws_label = c["ws"] or "general"
         total_u = len(users)
+        conv_id8 = c["conv"]
+
+        # Topic anchor = first meaningful user turn; latest = most recent meaningful user turn
+        first_meaningful = ""
+        for _, txt in users:
+            cl = WHITESPACE_RE.sub(" ", txt).strip()
+            if cl and not (len(cl) <= 8 and TRIVIAL_CONFIRM_RE.match(cl)):
+                first_meaningful = cl
+                break
+        if not first_meaningful:
+            first_meaningful = WHITESPACE_RE.sub(" ", users[0][1]).strip()
+
+        latest_picks = _pick_meaningful_users(users, 2)
+        latest_u = latest_picks[-1] if latest_picks else first_meaningful
+        last_ai = c["assistants"][-1][1] if c["assistants"] else ""
+
+        # Extract entities & clean URLs across the whole conversation (never lost to tail truncation)
+        all_texts = [t for _, t in users[:4]] + [t for _, t in c["assistants"][:3]]
+        entities = extract_salient_entities(all_texts, max_items=3)
+        urls = c["urls"][:2]
+        meta_tags: list[str] = []
+        if entities:
+            meta_tags.append("Entities:" + "/".join(entities))
+        if urls:
+            meta_tags.append("URL:" + ", ".join(urls))
+        meta_suffix = f" [{' | '.join(meta_tags)}]" if meta_tags else ""
 
         if age < 2 * 3600:
-            recent_u = [_clean_snippet(t, 90) for t in _pick_meaningful_users(users, 2)]
+            recent_u = [_clean_snippet(t, 80) for t in latest_picks]
             extra = f" ({total_u} turns)" if total_u > 2 else ""
             user_part = " / ".join(recent_u)
-            ai_part = _clean_snippet(c["last_assistant"], 55) if c["last_assistant"] else ""
+            ai_part = _clean_snippet(last_ai, 50) if last_ai else ""
             if ai_part:
-                line = f"- [{rel_time} · {ws_label}]{extra} User: \"{user_part}\" -> {ai_part}"
+                line = f"- [{rel_time} · {ws_label} · #{conv_id8}]{extra} User: \"{user_part}\" -> {ai_part}{meta_suffix}"
             else:
-                line = f"- [{rel_time} · {ws_label}]{extra} User: \"{user_part}\""
+                line = f"- [{rel_time} · {ws_label} · #{conv_id8}]{extra} User: \"{user_part}\"{meta_suffix}"
         elif age < 24 * 3600:
-            last_u = _clean_snippet(_pick_meaningful_users(users, 1)[0], 70)
+            topic_s = _clean_snippet(first_meaningful, 55)
+            last_s = _clean_snippet(latest_u, 45)
             extra = f" ({total_u} turns)" if total_u > 1 else ""
-            line = f"- [{rel_time} · {ws_label}]{extra} \"{last_u}\""
+            if topic_s and last_s and topic_s[:18] != last_s[:18]:
+                body_s = f"Topic \"{topic_s}\" -> Latest \"{last_s}\""
+            else:
+                body_s = f"\"{topic_s or last_s}\""
+            line = f"- [{rel_time} · {ws_label} · #{conv_id8}]{extra} {body_s}{meta_suffix}"
         else:
-            if used >= 300:
+            if used >= 650:
                 continue
-            last_u = _clean_snippet(_pick_meaningful_users(users, 1)[0], 40)
-            line = f"- [{rel_time} · {ws_label}] \"{last_u}\""
+            topic_s = _clean_snippet(first_meaningful, 45)
+            line = f"- [{rel_time} · {ws_label} · #{conv_id8}] Topic \"{topic_s}\"{meta_suffix}"
 
         if used + len(line) + 1 > max_total_chars:
             if not lines:
-                line = line[: max(40, max_total_chars - 3)].rstrip() + "..."
+                line = line[: max(60, max_total_chars - 3)].rstrip() + "..."
                 lines.append(line)
             break
         lines.append(line)
@@ -712,13 +805,113 @@ def load_working_memory(
         return "", latest_ts
 
     if mode == "delta":
-        header = "[Night Index · Live Cross-Session Delta Sync]\n"
+        header = "[Agy Cortex · Live Cross-Session Delta Sync]\n"
     else:
         header = (
-            "[Night Index · Working Memory (Recent 48h Cross-Session Activity)]\n"
-            "Recent activity from other windows (regardless of project archive status):\n"
+            "[Agy Cortex · Working Memory (48h Sliding Window: Topic, Entities & Clean URLs)]\n"
+            "Recent activity from other windows (run `memory_tool.py search` to inspect 98-Inbox or older notes):\n"
         )
     return header + "\n".join(lines), latest_ts
+
+
+def search_recent_inbox(
+    query: str,
+    *,
+    days: int = 14,
+    max_hits: int = 8,
+    exclude_conv_id: str = "",
+) -> tuple[list[dict[str, Any]], int]:
+    """Search recent 98-Inbox & processed shards (eliminates the 0-24h visibility blackout).
+
+    Returns (hits_newest_first, scanned_file_count).
+    """
+    q_raw = (query or "").strip()
+    if len(q_raw) < 2:
+        return [], 0
+    q_low = q_raw.lower()
+    terms = [t for t in re.split(r"[\s,，、/|]+", q_low) if len(t) >= 2]
+    if not terms:
+        terms = [q_low]
+
+    now = time.time()
+    window_sec = max(1, int(days)) * 86400
+    files = _iter_recent_inbox_files(now, window_sec=window_sec)
+    exclude_short = (exclude_conv_id or "").strip()[:8]
+
+    matches: list[dict[str, Any]] = []
+    conv_urls: dict[str, list[str]] = {}
+    raw_rows: list[tuple[float, Path, dict[str, Any]]] = []
+
+    for path in files:
+        try:
+            fallback_ts = path.stat().st_mtime
+            with path.open("r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    s = line.strip()
+                    if not s:
+                        continue
+                    try:
+                        obj = json.loads(s)
+                    except Exception:
+                        continue
+                    if not isinstance(obj, dict):
+                        continue
+                    conv = str(obj.get("conv") or "").strip()[:8]
+                    if exclude_short and conv == exclude_short:
+                        continue
+                    ts = _parse_iso_ts(str(obj.get("ts") or ""), fallback_ts)
+                    text = str(obj.get("text") or "")
+                    urls = list(obj.get("urls") or []) if isinstance(obj.get("urls"), list) else []
+                    for u in extract_clean_urls(text, max_items=3):
+                        if u not in urls:
+                            urls.append(u)
+                    if conv and urls:
+                        bucket_u = conv_urls.setdefault(conv, [])
+                        for u in urls:
+                            if u not in bucket_u:
+                                bucket_u.append(u)
+                    raw_rows.append((ts, path, obj))
+        except Exception:
+            continue
+
+    seen_conv: set[str] = set()
+    for ts, path, obj in sorted(raw_rows, key=lambda x: x[0], reverse=True):
+        text = str(obj.get("text") or "")
+        urls = list(obj.get("urls") or []) if isinstance(obj.get("urls"), list) else []
+        haystack = (text + " " + " ".join(str(u) for u in urls)).lower()
+        if q_low in haystack:
+            score = 2
+        elif all(t in haystack for t in terms):
+            score = 1
+        else:
+            continue
+        conv = str(obj.get("conv") or "").strip()[:8]
+        if conv and conv in seen_conv:
+            continue
+        if conv:
+            seen_conv.add(conv)
+        try:
+            rel = str(path.relative_to(VAULT_DIR)).replace("\\", "/")
+        except Exception:
+            rel = path.name
+        all_urls = list(dict.fromkeys(urls + conv_urls.get(conv, [])))[:3]
+        matches.append(
+            {
+                "score": score,
+                "ts": ts,
+                "date": datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M"),
+                "conv": conv,
+                "role": str(obj.get("role") or ""),
+                "rel_path": rel,
+                "snippet": _clean_snippet(text, 160),
+                "urls": all_urls,
+            }
+        )
+        if len(matches) >= max_hits:
+            break
+
+    matches.sort(key=lambda m: (-m["score"], -m["ts"]))
+    return matches[:max_hits], len(files)
 
 
 def load_self_recent_turns(conv_id: str, max_turns: int = 2, max_chars: int = 360) -> str:

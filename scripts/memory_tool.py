@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""CLI helper for Night Index (night-index v3.0):
-init, search, recall, rank, touch, decay, build-radar, core-check,
-candidate-list/record/decide/gc, fb-*, index-*, inbox-dump, inbox-clear, commit, pack-backup.
+"""CLI helper for Agy Cortex (agy-cortex v4.0):
+init, search (unified notes + 98-Inbox + semantic), recall, rank, touch, decay,
+build-radar, core-check, candidate-list/record/decide/gc, fb-*, index-*,
+inbox-dump, inbox-clear, commit, pack-backup.
 Python 3.10+ stdlib by default (optional ONNX packages only for offline semantic recall).
 """
 
@@ -24,14 +25,16 @@ from pathlib import Path
 
 
 def get_vault_dir() -> Path:
-    for var in ("NIGHT_INDEX_VAULT", "AGY_MEMORY_VAULT"):
+    for var in ("AGY_CORTEX_VAULT", "NIGHT_INDEX_VAULT", "AGY_MEMORY_VAULT"):
         env_val = os.environ.get(var, "").strip()
         if env_val:
             return Path(env_val).expanduser()
-    preferred = Path.home() / "NightIndex"
-    legacy = Path.home() / "AgyMemory"
-    if not preferred.exists() and legacy.exists():
-        return legacy
+    preferred = Path.home() / "AgyCortex"
+    if preferred.exists():
+        return preferred
+    for legacy in (Path.home() / "NightIndex", Path.home() / "AgyMemory"):
+        if legacy.exists():
+            return legacy
     return preferred
 
 
@@ -272,20 +275,33 @@ def _is_until_expired(until_raw: str | None, today: datetime.date | None = None)
     return ref.isoformat() > cleaned
 
 
+def _get_semantic_index_watermark() -> str:
+    idx_path = INBOX_DIR / "runtime" / "semantic_index.sqlite"
+    try:
+        if idx_path.is_file():
+            return datetime.datetime.fromtimestamp(idx_path.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        pass
+    return "unavailable"
+
+
 def cmd_search(
     query: str,
     max_hits: int = 25,
     include_archive: bool = True,
     lexical_only: bool = False,
+    include_inbox: bool = True,
+    inbox_days: int = 14,
 ) -> int:
     q = query.strip().lower()
     if not q:
         print("EMPTY_QUERY")
         return 1
 
+    all_notes = iter_memory_notes(include_archive=include_archive)
     scored_hits = []
     matched_rels: set[str] = set()
-    for path in iter_memory_notes(include_archive=include_archive):
+    for path in all_notes:
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
         except Exception:
@@ -303,6 +319,19 @@ def cmd_search(
         for lineno, line_text in matched_lines:
             scored_hits.append((metrics["search_score"], metrics["in_archive"], metrics["rel"], lineno, line_text))
 
+    inbox_hits: list[dict] = []
+    inbox_files_scanned = 0
+    if include_inbox:
+        try:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import hook_common as hc
+
+            inbox_hits, inbox_files_scanned = hc.search_recent_inbox(
+                query.strip(), days=inbox_days, max_hits=min(10, max_hits)
+            )
+        except Exception:
+            inbox_hits, inbox_files_scanned = [], 0
+
     sem_hits: list[dict] = []
     if not lexical_only and len(query.strip()) >= 4:
         try:
@@ -319,8 +348,13 @@ def cmd_search(
         except Exception:
             sem_hits = []
 
-    if not scored_hits and not sem_hits:
+    if not scored_hits and not inbox_hits and not sem_hits:
         print(f"NO_MATCHES for '{query}'")
+        print(
+            f"[coverage] notes={len(all_notes)} | inbox={inbox_days}d({inbox_files_scanned} files) "
+            f"| semantic_idx={_get_semantic_index_watermark()} "
+            f"| note: a miss only reflects the searched scope above, not older transcripts or external sources"
+        )
         return 0
 
     scored_hits.sort(key=lambda item: (-item[0], item[2], item[3]))
@@ -328,8 +362,15 @@ def cmd_search(
         tag = f"archive:{score:.2f}" if in_archive else f"score:{score:.2f}"
         print(f"[{tag}] {rel}:{lineno}: {text}")
 
-    if sem_hits:
+    if inbox_hits:
         if scored_hits:
+            print(f"\n--- Recent 98-Inbox Live Matches (past {inbox_days}d, including unconsolidated sessions) ---")
+        for h in inbox_hits:
+            url_part = f" | URLs: {', '.join(h['urls'])}" if h.get("urls") else ""
+            print(f"[inbox:{h['date']} #{h['conv']} {h['role']}] {h['rel_path']}: {h['snippet']}{url_part}")
+
+    if sem_hits:
+        if scored_hits or inbox_hits:
             print("\n--- Optional Offline Semantic Matches ---")
         for h in sem_hits:
             tag = f"semantic-archive:{h['cosine']:.3f}" if h["in_archive"] else f"semantic:{h['cosine']:.3f}"
@@ -356,6 +397,12 @@ def cmd_search(
                 )
         except Exception:
             pass
+
+    print(
+        f"\n[coverage] notes={len(all_notes)} | inbox={inbox_days}d({inbox_files_scanned} files) "
+        f"| semantic_idx={_get_semantic_index_watermark()} "
+        f"| note: a miss or truncation only reflects the searched scope above, not older logs or external sources"
+    )
     return 0
 
 
@@ -1241,8 +1288,8 @@ def cmd_commit(message: str) -> int:
     no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     if not (VAULT_DIR / ".git").is_dir():
         subprocess.run(["git", "init"], cwd=VAULT_DIR, check=True, capture_output=True, creationflags=no_win)
-        subprocess.run(["git", "config", "user.name", "Night Index"], cwd=VAULT_DIR, check=True, capture_output=True, creationflags=no_win)
-        subprocess.run(["git", "config", "user.email", "night-index@local"], cwd=VAULT_DIR, check=True, capture_output=True, creationflags=no_win)
+        subprocess.run(["git", "config", "user.name", "Agy Cortex"], cwd=VAULT_DIR, check=True, capture_output=True, creationflags=no_win)
+        subprocess.run(["git", "config", "user.email", "agy-cortex@local"], cwd=VAULT_DIR, check=True, capture_output=True, creationflags=no_win)
 
     subprocess.run(["git", "add", "-A"], cwd=VAULT_DIR, check=True, capture_output=True, creationflags=no_win)
     status = subprocess.run(["git", "status", "--porcelain"], cwd=VAULT_DIR, check=True, capture_output=True, text=True, creationflags=no_win)
@@ -1263,7 +1310,7 @@ def cmd_pack_backup(out_dir: str | None, include_persona: bool = True) -> int:
     target_dir = Path(out_dir) if out_dir else Path(os.environ.get("TEMP", os.environ.get("TMPDIR", str(VAULT_DIR))))
     target_dir.mkdir(parents=True, exist_ok=True)
     day = datetime.datetime.now().strftime("%Y-%m-%d")
-    zip_path = target_dir / f"night-index-backup-{day}.zip"
+    zip_path = target_dir / f"agy-cortex-backup-{day}.zip"
     persona_file = Path.home() / ".gemini" / "config" / "GEMINI.md"
 
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -1280,10 +1327,10 @@ def cmd_pack_backup(out_dir: str | None, include_persona: bool = True) -> int:
             zf.write(persona_file, arcname="_persona/GEMINI.md")
 
         restore_guide = (
-            "# Night Index Backup Restore Guide\n\n"
-            "1. Extract all Markdown folders (excluding `_persona/`) into your vault directory (default `~/NightIndex`, `$NIGHT_INDEX_VAULT`, or legacy `$AGY_MEMORY_VAULT` / `~/AgyMemory`).\n"
+            "# Agy Cortex Backup Restore Guide\n\n"
+            "1. Extract all Markdown folders (excluding `_persona/`) into your vault directory (default `~/AgyCortex`, `$AGY_CORTEX_VAULT`, or legacy `$NIGHT_INDEX_VAULT` / `$AGY_MEMORY_VAULT` / `~/NightIndex` / `~/AgyMemory`).\n"
             "2. If `_persona/GEMINI.md` is included, copy it to `~/.gemini/config/GEMINI.md` to restore your global rules.\n"
-            "3. Install and enable the `night-index` plugin in Antigravity.\n"
+            "3. Install and enable the `agy-cortex` plugin in Antigravity.\n"
         )
         zf.writestr("_persona/RESTORE.md", restore_guide)
 
@@ -1292,14 +1339,16 @@ def cmd_pack_backup(out_dir: str | None, include_persona: bool = True) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Night Index CLI (v3.0): local-first Obsidian memory & rule-review helper")
+    parser = argparse.ArgumentParser(description="Agy Cortex CLI (v4.0): local-first Obsidian memory & anti-rigidity governance helper")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("init", help="Initialize vault folders and starter templates")
 
-    p_search = sub.add_parser("search", help="Hybrid keyword + optional offline semantic search across markdown memory")
+    p_search = sub.add_parser("search", help="Unified search across markdown memory, recent 98-Inbox, and optional offline semantic index")
     p_search.add_argument("query", help="Keyword or natural-language query to search")
     p_search.add_argument("--no-archive", action="store_true", help="Exclude 99-Archive from search")
+    p_search.add_argument("--no-inbox", action="store_true", help="Exclude recent 98-Inbox shards from search")
+    p_search.add_argument("--inbox-days", type=int, default=14, help="Lookback window in days for 98-Inbox (default: 14)")
     p_search.add_argument("--max-hits", type=int, default=25, help="Max keyword results to print")
     p_search.add_argument("--lexical", action="store_true", help="Keyword-only search (skip semantic index)")
 
@@ -1404,6 +1453,8 @@ def main() -> int:
             max_hits=args.max_hits,
             include_archive=not args.no_archive,
             lexical_only=args.lexical,
+            include_inbox=not args.no_inbox,
+            inbox_days=args.inbox_days,
         )
     if args.cmd == "recall":
         return cmd_recall(

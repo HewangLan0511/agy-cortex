@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""SessionStart hook (v2.0):
+"""SessionStart hook (Agy Cortex v4.0):
 - Skips background subagents / Swarm workers to save tokens.
 - Injects dual-card surface memory (00-Core.md locked + 00-Radar.md auto Top-N,
-  falling back to legacy 00-Impressions.md) + L1 recent 48h cross-session working memory.
+  falling back to legacy 00-Impressions.md) + L1 recent 48h cross-session working memory
+  (topic anchor + latest progress + salient entities + clean URLs).
 - Initializes per-conversation sharded runtime state for /compact self-healing
   and PreInvocation incremental working-memory sync.
 """

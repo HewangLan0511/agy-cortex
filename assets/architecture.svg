@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 680" width="1280" height="680" role="img" aria-label="Night Index Three-Loop Architecture: Daytime Hooks, Nightly Consolidation, and Split Weekly Read-Only Rule Review">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 680" width="1280" height="680" role="img" aria-label="Agy Cortex Three-Loop Architecture: Daytime Zero-Blackout Hooks, Nightly Consolidation, and Split Weekly Read-Only Rule Review">
   <defs>
     <linearGradient id="archBg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#090D16"/>
@@ -24,8 +24,8 @@
   <rect x="0.75" y="0.75" width="1278.5" height="678.5" rx="19.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1.5"/>
 
   <!-- Header -->
-  <text x="44" y="48" fill="#F8FAFC" font-family="'Segoe UI', -apple-system, sans-serif" font-size="24" font-weight="700">Night Index · Three-Cadence Architecture</text>
-  <text x="44" y="72" fill="#94A3B8" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14">Fast hook-driven recall by day · Private-truth curation by night · Physically read-only rule review each week</text>
+  <text x="44" y="48" fill="#F8FAFC" font-family="'Segoe UI', -apple-system, sans-serif" font-size="24" font-weight="700">Agy Cortex · Three-Cadence Architecture (v4.0)</text>
+  <text x="44" y="72" fill="#94A3B8" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14">Zero-blackout hook recall by day · Private-truth curation by night · Physically read-only anti-rigidity rule review each week</text>
 
   <!-- ================= BAND 1: DAYTIME HOOKS ================= -->
   <rect x="36" y="94" width="1208" height="174" rx="14" fill="#111A2E" stroke="#6366F1" stroke-opacity="0.35" stroke-width="1.2"/>
@@ -38,7 +38,7 @@
   <text x="68" y="169" fill="#E2E8F0" font-family="'Cascadia Code', Consolas, monospace" font-size="14" font-weight="700">SessionStart</text>
   <text x="68" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Locked 00-Core.md (≤ 800 chars)</text>
   <text x="68" y="213" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Auto Top-5 00-Radar.md</text>
-  <text x="68" y="233" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="13">• 48h cross-session working memory</text>
+  <text x="68" y="233" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="13">• 48h working memory (topic, entities, URLs)</text>
 
   <!-- Arrow 1->2 -->
   <line x1="402" y1="198" x2="452" y2="198" stroke="#818CF8" stroke-width="2" marker-end="url(#arrowIndigo)"/>
@@ -46,8 +46,8 @@
   <!-- Day Box 2 -->
   <rect x="462" y="144" width="368" height="108" rx="10" fill="#0B1220" stroke="#818CF8" stroke-opacity="0.5" stroke-width="1.2"/>
   <text x="478" y="169" fill="#A5B4FC" font-family="'Cascadia Code', Consolas, monospace" font-size="14" font-weight="700">PreInvocation</text>
-  <text x="478" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Tier 1 (0ms): exact alias / decision hit</text>
-  <text x="478" y="213" fill="#FCD34D" font-family="'Segoe UI', sans-serif" font-size="13">• Tier 2: 1-line bookmarks (#Lstart-Lend)</text>
+  <text x="478" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Tier 1 (0ms): project / decision / profile hit</text>
+  <text x="478" y="213" fill="#FCD34D" font-family="'Segoe UI', sans-serif" font-size="13">• Tier 2: 7d 98-Inbox + #Lstart-Lend bookmarks</text>
   <text x="478" y="233" fill="#94A3B8" font-family="'Segoe UI', sans-serif" font-size="13">• /compact self-heal + stat-gated delta sync</text>
 
   <!-- Arrow 2->3 -->
@@ -56,7 +56,7 @@
   <!-- Day Box 3 -->
   <rect x="894" y="144" width="334" height="108" rx="10" fill="#0B1220" stroke="#334155" stroke-width="1"/>
   <text x="910" y="169" fill="#E2E8F0" font-family="'Cascadia Code', Consolas, monospace" font-size="14" font-weight="700">Stop (Single Shared Process)</text>
-  <text x="910" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Sharded 98-Inbox/YYYY-MM-DD/ capture</text>
+  <text x="910" y="193" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Sharded 98-Inbox/ + clean URL capture</text>
   <text x="910" y="213" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Settle bookmark hit / miss (3x → 30d cool)</text>
   <text x="910" y="233" fill="#6EE7B7" font-family="'Segoe UI', sans-serif" font-size="13">• scratch/_disposable/ leftover reminder</text>
 
@@ -109,7 +109,7 @@
   <rect x="644" y="510" width="584" height="102" rx="10" fill="#0A1816" stroke="#10B981" stroke-opacity="0.55" stroke-width="1.2"/>
   <text x="660" y="535" fill="#6EE7B7" font-family="'Cascadia Code', Consolas, monospace" font-size="13.5" font-weight="700">Job B · Weekly Rule Review (Strictly Read-Only)</text>
   <text x="660" y="559" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Reads ONLY: GEMINI.md + rule-self-audit.md + 04-Daily/ (zero write grants)</text>
-  <text x="660" y="579" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Enforces LOCK (immutable) · PACT (intent kept) · FLEX (retirable on evidence)</text>
+  <text x="660" y="579" fill="#CBD5E1" font-family="'Segoe UI', sans-serif" font-size="13">• Enforces LOCK + CORE (and PACT / FLEX) · Flags premature bounce-back</text>
   <text x="660" y="599" fill="#A7F3D0" font-family="'Segoe UI', sans-serif" font-size="12.5">Zero triggers ≠ useless (Fire-Hydrant Rule) · Emits ≤ 3 proposals for user approval</text>
 
   <!-- Bottom Footnote -->

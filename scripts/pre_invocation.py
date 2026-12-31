@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""PreInvocation hook (Night Index v3.0):
+"""PreInvocation hook (Agy Cortex v4.0):
 1. Steady-state fast path: invocationNum > 0 -> 0 injection, 0 disk writes (KV-cache friendly).
 2. Subagent guard: skip background subagents / Swarm workers.
 3. /compact self-healing: re-anchor dual cards (00-Core.md + 00-Radar.md) + recent self user turns.
 4. Parallel-session live delta sync: lightweight stat-gated incremental sync of other windows' updates.
-5. Two-tier single-shot deduplicated recall (respecting optional `until` expiry & feedback rules):
-   - Tier 1 (0ms, direct hits): high-precision keyword/alias & decision-bullet matching
-     (generic single-word guards + per-note `suppress_triggers`), injecting concise snippets.
+5. Two-tier single-shot deduplicated recall (eliminates 0-24h blackout, respects `until` & feedback rules):
+   - Tier 1 (0ms, direct hits): high-precision keyword/alias, decision-bullet, and 01-Profile/preferences
+     matching (generic single-word guards + per-note `suppress_triggers`), injecting concise snippets.
    - Tier 2 (recall by reference — directory titles & line ranges only, NEVER body paragraphs):
+     * Immediate 0-7d 98-Inbox entity/quoted-term cues (surfaces new URLs/entities before nightly curation).
      * Optional offline BYOM ONNX section-level semantic recall (for substantive non-chitchat
        queries, filtered by explicit negative anchors & soft implicit-feedback cooldowns).
      * Pure SQLite (<2ms) explicit [[wikilink]] 1-hop neighbor (canonical sec_idx=0,
        filtered by explicit `mute_edges` & soft cooldowns).
-   - Main model sees tiny 1-line bookmarks with exact `#Lstart-Lend` ranges and decides
-     whether to `read_file` or ignore; Stop hook settles hit/miss automatically.
+   - Explicitly declares search scope ("miss != does not exist") so the model never treats a recall
+     miss as proof of absence; Stop hook settles bookmark hit/miss automatically.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from hook_common import (
     read_conversation_signals,
     read_runtime,
     read_stdin_event,
+    search_recent_inbox,
     write_runtime,
 )
 
@@ -49,7 +51,11 @@ STOP_TRIGGERS = {
     "python", "node", "git", "windows", "macos", "linux", "local", "tool", "tools",
     "script", "google", "drive", "upload", "login", "backup", "cache", "update",
     "install", "error", "issue", "debug", "build", "config", "system", "desktop",
-    "model", "antigravity", "hippocampus", "night-index", "nightindex", "项目", "插件", "记忆", "记录", "决策",
+    "model", "antigravity", "hippocampus", "night-index", "nightindex", "agy-cortex", "agycortex", "cortex",
+    "check", "open", "show", "read", "write", "make", "find", "look", "keep", "help", "what", "where", "when",
+    "why", "how", "this", "that", "with", "from", "into", "again", "still", "just", "also", "then", "else",
+    "continue", "start", "stop", "great", "good", "please", "thanks", "thank", "need", "want", "using",
+    "项目", "插件", "记忆", "记录", "决策",
     "备忘", "归档", "笔记", "文件", "问题", "方案", "设置", "配置", "系统",
     "上传", "云盘", "脚本", "清理", "备份", "缓存", "边界", "策略", "优化",
     "报错", "修复", "升级", "安装", "卸载", "登录", "权限", "路径", "目录",
@@ -318,13 +324,33 @@ def _match_decision_bullets(
     return hits
 
 
+def _extract_inbox_probe_terms(user_clean: str) -> list[str]:
+    """Extract high-specificity entity/product terms from user input for 0-7d 98-Inbox lookup."""
+    terms: list[str] = []
+    seen: set[str] = set()
+    for tok in re.findall(r"[A-Za-z][A-Za-z0-9._-]{2,24}", user_clean):
+        tl = tok.lower()
+        if tl in STOP_TRIGGERS or tl in seen:
+            continue
+        seen.add(tl)
+        terms.append(tok)
+    for q in re.findall(r"[「《“\"]([^」》”\"\n]{2,18})[」》”\"]", user_clean):
+        ql = q.strip().lower()
+        if ql and ql not in STOP_TRIGGERS and ql not in seen:
+            seen.add(ql)
+            terms.append(q.strip())
+    return terms[:3]
+
+
 def find_flashbacks(
     user_input: str,
     already_flashed: set[str],
+    *,
+    exclude_conv_id: str = "",
 ) -> tuple[list[tuple[str, str, str]], list[dict[str, Any]]]:
-    """Two-tier recall:
-    - hard_hits: up to MAX_FLASHBACK_ITEMS high-precision keyword/decision snippets.
-    - bookmarks: up to 3 tiny directory-only subconscious cues (semantic + wikilink 1-hop).
+    """Two-tier recall (v4.0 — eliminates 0-24h visibility blackout):
+    - hard_hits: up to MAX_FLASHBACK_ITEMS high-precision keyword/decision/profile snippets.
+    - bookmarks: up to 3 tiny directory-only cues (recent 98-Inbox + semantic + wikilink 1-hop).
     """
     user_clean = (user_input or "").strip()
     if len(user_clean) < 2:
@@ -342,11 +368,16 @@ def find_flashbacks(
     hard_hits: list[tuple[str, str, str]] = []
     total_chars = 0
 
-    # Tier 1a. Decision bullets (high-value pitfall reminders)
-    decisions_readme = VAULT_DIR / "03-Decisions" / "README.md"
-    if decisions_readme.is_file():
-        rel = str(decisions_readme.relative_to(VAULT_DIR)).replace("\\", "/")
-        for item in _match_decision_bullets(decisions_readme, rel, user_lower, already_flashed, suppressed_map):
+    # Tier 1a. Decision & Profile bullets (high-value pitfall & collaborator/environment reminders)
+    bullet_files = [
+        VAULT_DIR / "03-Decisions" / "README.md",
+        VAULT_DIR / "01-Profile" / "preferences.md",
+    ]
+    for bpath in bullet_files:
+        if len(hard_hits) >= MAX_FLASHBACK_ITEMS or not bpath.is_file():
+            continue
+        rel = str(bpath.relative_to(VAULT_DIR)).replace("\\", "/")
+        for item in _match_decision_bullets(bpath, rel, user_lower, already_flashed, suppressed_map):
             if len(hard_hits) >= MAX_FLASHBACK_ITEMS:
                 break
             if total_chars + len(item[2]) > MAX_FLASHBACK_TOTAL_CHARS and hard_hits:
@@ -392,19 +423,26 @@ def find_flashbacks(
             hard_hits.append((rel, f"{title} ({rel} · matched '{matched_kw}')", snippet))
             total_chars += len(snippet)
 
-    # Tier 2: Subconscious directory-only bookmarks (never inject body paragraphs)
+    # Tier 2: Subconscious directory-only bookmarks (semantic + wikilink 1-hop + recent 98-Inbox)
     bookmarks: list[dict[str, Any]] = []
     bookmark_budget = max(1, MAX_BOOKMARK_ITEMS - len(hard_hits))
-    if si is None:
-        return hard_hits, bookmarks
 
     hard_ids = {item[0] for item in hard_hits}
     hard_rels = {item[0].split("#", 1)[0].lower() for item in hard_hits}
+    # Terms already surfaced by Tier 1 direct recall do not need duplicate 98-Inbox bookmarks
+    hard_matched_terms: set[str] = set()
+    for _, lbl, _ in hard_hits:
+        m_kw = re.search(r"matched '([^']+)'", lbl)
+        if m_kw:
+            for part in re.split(r"\s*\+\s*", m_kw.group(1).strip().lower()):
+                if part:
+                    hard_matched_terms.add(part)
+
     seen_bm_rels: set[str] = set(hard_rels) | {x.split("#", 1)[0].lower() for x in already_flashed if "#" not in x}
 
     # Tier 2a: Optional offline ONNX section-level semantic bookmarks (strict Fail-Open)
     sem_budget = max(0, bookmark_budget - (1 if hard_hits else 0))
-    if sem_budget > 0 and _is_substantive_for_semantic(user_clean):
+    if si is not None and sem_budget > 0 and _is_substantive_for_semantic(user_clean):
         try:
             excl_ids = set(already_flashed) | hard_ids
             sem_hits = si.semantic_search(
@@ -456,7 +494,7 @@ def find_flashbacks(
             pass
 
     # Tier 2b: Pure SQLite (<2ms) explicit [[wikilink]] 1-hop bookmark (canonical sec_idx=0)
-    if len(bookmarks) < bookmark_budget:
+    if si is not None and len(bookmarks) < bookmark_budget:
         anchors: list[str] = [item[0] for item in hard_hits]
         if not anchors and bookmarks:
             anchors = [bookmarks[0]["entry_id"]]
@@ -501,6 +539,46 @@ def find_flashbacks(
                         )
             except Exception:
                 pass
+
+    # Tier 2c (v4.0): Immediate 0-7d 98-Inbox lookup for fresh entities/URLs not already covered by Tier 1
+    if len(bookmarks) < bookmark_budget:
+        probe_terms = [t for t in _extract_inbox_probe_terms(user_clean) if t.lower() not in hard_matched_terms]
+        seen_ib_convs: set[str] = set()
+        for term in probe_terms:
+            if len(bookmarks) >= bookmark_budget:
+                break
+            try:
+                ib_hits, _ = search_recent_inbox(term, days=7, max_hits=1, exclude_conv_id=exclude_conv_id)
+            except Exception:
+                ib_hits = []
+            if not ib_hits:
+                continue
+            top_ib = ib_hits[0]
+            conv_key = str(top_ib.get("conv") or "")
+            if conv_key and conv_key in seen_ib_convs:
+                continue
+            ib_key = f"inbox:{conv_key}:{term.lower()}"
+            if ib_key in already_flashed:
+                continue
+            if conv_key:
+                seen_ib_convs.add(conv_key)
+            url_part = f" | URL: {', '.join(top_ib['urls'][:2])}" if top_ib.get("urls") else ""
+            summ = f"{top_ib['snippet'][:60]}{url_part}"
+            bookmarks.append(
+                {
+                    "entry_id": ib_key,
+                    "target_key": ib_key,
+                    "channel": "inbox",
+                    "rel_path": top_ib["rel_path"],
+                    "kind": "inbox",
+                    "title": f"Recent session #{conv_key} ({top_ib['date']}) matched '{term}'",
+                    "summary": summ,
+                    "line_start": 1,
+                    "line_end": 1,
+                    "tag": "recent 7d inbox",
+                }
+            )
+            break
 
     return hard_hits, bookmarks
 
@@ -564,17 +642,17 @@ def run_pre_invocation(event: dict[str, Any]) -> dict[str, Any]:
                 runtime["last_wm_ts"] = new_wm_ts
             runtime["last_wm_mtime"] = latest_mtime
 
-        hard_hits, bookmarks = find_flashbacks(curr_user_input, flashed_set)
+        hard_hits, bookmarks = find_flashbacks(curr_user_input, flashed_set, exclude_conv_id=conv_id)
         if hard_hits:
-            lines = ["[Night Index · Direct Recall (Single-Shot)]"]
+            lines = ["[Agy Cortex · Direct Recall (Scope: Projects/01-Profile/03-Decisions; miss != absent)]"]
             for entry_id, label, snippet in hard_hits:
                 flashed_set.add(entry_id)
                 lines.append(f"### {label}\n{snippet}")
-            lines.append("(Read the full note via read_file if deeper details are needed.)")
+            lines.append("(Read the full note via read_file, or run memory_tool.py search for recent 98-Inbox records.)")
             inject_parts.append("\n\n".join(lines))
 
         if bookmarks:
-            bm_lines = ["[Night Index · Reference Bookmarks (Titles & Line Ranges Only — Ignore If Irrelevant)]"]
+            bm_lines = ["[Agy Cortex · Reference Bookmarks (Titles, Line Ranges & 7d Inbox Cues; miss != absent)]"]
             pending = list(runtime.get("pending_bookmarks") or [])
             pending_keys = {str(x.get("target_key") or "") for x in pending if isinstance(x, dict)}
             for b in bookmarks:

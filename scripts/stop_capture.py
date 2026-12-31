@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Stop hook (Night Index v3.0):
+"""Stop hook (Agy Cortex v4.0):
 - Skips background subagents / Swarm workers so inbox stays clean.
-- Incrementally captures denoised conversation snippets into per-conversation sharded
+- Incrementally captures denoised conversation snippets + clean query-stripped URLs
+  (including BROWSER_HOST_FACTS visited origins) into per-conversation sharded
   98-Inbox/YYYY-MM-DD/<convId8>.jsonl (eliminates concurrent multi-window write races).
 - Settles implicit feedback for Tier-2 reference bookmarks shown in this turn:
   inspects new tool_calls (`read_file`, `memory_tool.py`) to mark each pending bookmark
@@ -10,7 +11,7 @@
   session's `scratch/_disposable/` (never follows symlinks/junctions), always clears
   stale signatures when missing/empty, and reminds once per unique file set on clean
   stop (`NO_TOOL_CALL` and `not continuationActive`) to recycle via OS Trash/Recycle Bin.
-  Opt out via `NIGHT_INDEX_DISPOSABLE_SENTINEL=0` (or legacy `AGY_DISPOSABLE_SENTINEL=0`).
+  Opt out via `AGY_CORTEX_DISPOSABLE_SENTINEL=0` (or legacy `NIGHT_INDEX_DISPOSABLE_SENTINEL=0` / `AGY_DISPOSABLE_SENTINEL=0`).
 - Uses per-conversation sharded runtime JSON with atomic writes (single-writer safe).
 """
 
@@ -28,6 +29,7 @@ from hook_common import (
     INBOX_DIR,
     VAULT_DIR,
     emit_json,
+    extract_clean_urls,
     load_legacy_cursor,
     read_conversation_signals,
     read_runtime,
@@ -82,16 +84,25 @@ def _collect_accessed_vault_paths(tool_calls: Any, vault_dir: Path) -> set[str]:
                 accessed.add(Path(norm).name.lower())
         elif name == "run_command":
             cmd = _unwrap_tool_arg_str(args.get("CommandLine") or args.get("command"))
-            if any(tok in cmd.lower() for tok in ("memory_tool.py", "night-index", "agy-hippocampus")):
+            if any(tok in cmd.lower() for tok in ("memory_tool.py", "agy-cortex", "night-index", "agy-hippocampus")):
                 norm_cmd = cmd.replace("\\", "/").lower()
                 for m in re.findall(r"(?:01-profile|02-projects|03-decisions|99-archive)/[a-z0-9._\-]+\.md", norm_cmd):
                     accessed.add(m)
     return accessed
 
 
+URL_SENSITIVE_SUFFIX_RE = re.compile(r"(https?://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~:/@!$&+,\;=%-]*)?)[?#][^\s\"'`<>)\]]+", re.IGNORECASE)
+
+
+def _strip_url_queries(text: str) -> str:
+    """Strip ?query and #fragment from http(s) URLs in captured text to prevent token/secret leakage."""
+    return URL_SENSITIVE_SUFFIX_RE.sub(r"\1", text)
+
+
 def clean_user_text(raw: str) -> str:
     m = USER_REQ_RE.search(raw)
     text = m.group(1) if m else raw
+    text = _strip_url_queries(text)
     text = re.sub(r"\s+", " ", text).strip()
     if len(text) > MAX_USER_CHARS:
         text = text[:MAX_USER_CHARS] + "..."
@@ -100,6 +111,7 @@ def clean_user_text(raw: str) -> str:
 
 def clean_model_text(raw: str) -> str:
     text = re.sub(r"```[\s\S]*?```", "[code]", raw)
+    text = _strip_url_queries(text)
     text = re.sub(r"\s+", " ", text).strip()
     if len(text) > MAX_MODEL_CHARS:
         text = text[:MAX_MODEL_CHARS] + "..."
@@ -107,7 +119,7 @@ def clean_model_text(raw: str) -> str:
 
 
 def _sentinel_enabled() -> bool:
-    for var in ("NIGHT_INDEX_DISPOSABLE_SENTINEL", "AGY_DISPOSABLE_SENTINEL"):
+    for var in ("AGY_CORTEX_DISPOSABLE_SENTINEL", "NIGHT_INDEX_DISPOSABLE_SENTINEL", "AGY_DISPOSABLE_SENTINEL"):
         if var in os.environ:
             raw = str(os.environ.get(var, "1")).strip().lower()
             return raw not in ("0", "false", "no", "off")
@@ -208,7 +220,7 @@ def _evaluate_disposable_sentinel(
         if len(rel_files) > 4:
             sample += f" (+{len(rel_files) - 4} more)"
         reason = (
-            f"[Night Index · Disposable Sentinel] {len(rel_files)} leftover file(s) detected in "
+            f"[Agy Cortex · Disposable Sentinel] {len(rel_files)} leftover file(s) detected in "
             f"`scratch/_disposable/` ({sample}). If verification is complete and these files "
             f"are no longer needed for user review, move them reversibly to the OS Trash / "
             f"Recycle Bin before finishing (if moving to Trash fails, keep the originals and "
@@ -285,15 +297,29 @@ def main() -> None:
                     content = step.get("content", "")
                     if isinstance(content, str):
                         cleaned = clean_user_text(content)
+                        urls = extract_clean_urls(content, max_items=3)
                         if cleaned:
-                            entries.append({
+                            rec: dict[str, Any] = {
                                 "ts": created_at,
                                 "conv": conv_id[:8],
                                 "ws": workspace,
                                 "step": idx,
                                 "role": "user",
                                 "text": cleaned,
-                            })
+                            }
+                            if urls:
+                                rec["urls"] = urls
+                            entries.append(rec)
+                elif stype == "SYSTEM":
+                    content = step.get("content", "")
+                    if isinstance(content, str) and "BROWSER_HOST_FACTS" in content:
+                        sys_urls = extract_clean_urls(content, max_items=3)
+                        if sys_urls and entries:
+                            prev_u = list(entries[-1].get("urls") or [])
+                            for u in sys_urls:
+                                if u not in prev_u:
+                                    prev_u.append(u)
+                            entries[-1]["urls"] = prev_u[:4]
                 elif stype == "PLANNER_RESPONSE":
                     if step.get("tool_calls"):
                         accessed_paths.update(_collect_accessed_vault_paths(step.get("tool_calls"), VAULT_DIR))
@@ -301,15 +327,19 @@ def main() -> None:
                     content = step.get("content") or step.get("response") or ""
                     if isinstance(content, str):
                         cleaned = clean_model_text(content)
+                        urls = extract_clean_urls(content, max_items=3)
                         if cleaned:
-                            entries.append({
+                            rec = {
                                 "ts": created_at,
                                 "conv": conv_id[:8],
                                 "ws": workspace,
                                 "step": idx,
                                 "role": "assistant",
                                 "text": cleaned,
-                            })
+                            }
+                            if urls:
+                                rec["urls"] = urls
+                            entries.append(rec)
 
         if entries:
             today = datetime.datetime.now().strftime("%Y-%m-%d")
